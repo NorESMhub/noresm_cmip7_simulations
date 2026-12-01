@@ -10,3 +10,6 @@ variables:
   - name: TREFHT
     label: Reference height temperature
     units: K
+  - name: PRECT
+    label: Total precipitation rate
+    units: m/s

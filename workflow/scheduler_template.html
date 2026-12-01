@@ -3217,6 +3217,17 @@
   // every machine; "" if it has none.
   const lastJobEnd = c => (c.timing || []).flatMap(t => (t.runs || []).map(job => job[0])).sort().pop() || "";
 
+  // Lays the global means saved case by case, {variables, cases: {"<issue> <case>": means}},
+  // over those in progress.json, since they are as new or newer.
+  function mergeGlobalMeans(data, saved){
+    if (!saved || typeof saved !== "object" || !saved.cases || typeof saved.cases !== "object") return;
+    if (Array.isArray(saved.variables) && saved.variables.length) data.globalMeans = saved.variables;
+    data.cases.forEach(c => {
+      const means = saved.cases[`${c.issue} ${c.case}`];
+      if (means && typeof means === "object") c.globalMeans = means;
+    });
+  }
+
   function applyAutoProgress(data){
     if (!data || typeof data !== "object" || !Array.isArray(data.cases)) return;
     progressData = data;
@@ -3282,8 +3293,17 @@
       .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
       .then(data => {
         if (!data || !Array.isArray(data.cases)) throw new Error("not a progress file");
-        applyAutoProgress(data); render();
-        showProgressStatus(`Last updated ${updatedOn(data)}.`);
+        // The global means nird_progress.py saves after each case, which a run that is still
+        // going has written before progress.json, so the Global means view fills in case by
+        // case. Without the file, those in progress.json are shown.
+        return fetch("global_means.json", { cache: "no-store" })
+          .then(r => r.ok ? r.json() : null)
+          .catch(() => null)
+          .then(saved => {
+            mergeGlobalMeans(data, saved);
+            applyAutoProgress(data); render();
+            showProgressStatus(`Last updated ${updatedOn(data)}.`);
+          });
       })
       .catch(err => showProgressStatus(`⚠ The progress could not be read (${String(err.message).replace(/[<>&]/g, "")})`
         + ", so no run's progress is shown.", true));

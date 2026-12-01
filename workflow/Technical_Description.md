@@ -476,9 +476,18 @@ temperature. Each comes from CAM's monthly history files in
 - The case's means are recorded as `globalMeans`, `{name: [[year, mean],
   ...]}`, to six significant figures. The variables, with their labels and
   units, are recorded once as `globalMeans` at the top of `progress.json`.
-- A year recorded in the last `progress.json` is not read again, even with
-  `--remeasure-storage`, so only a case's new years are read on each run. The
-  first run reads every year of every case, which takes a while.
+- After each case, its means are also saved to `global_means.json`, next to
+  `progress.json`, with the variables from `global_means.yaml`. A run that is
+  stopped keeps what it has read there, although it doesn't update
+  `progress.json`.
+- The page reads `global_means.json` too, and its means replace those in
+  `progress.json`. So while a run is going, the Global means view fills in case
+  by case when the page is reloaded. A case that isn't in the last
+  `progress.json` shows only once the run has finished.
+- A year in `global_means.json`, or in the last `progress.json`, is not read
+  again, even with `--remeasure-storage`. So only a case's new years are read
+  on each run. The first run reads every year of every case, which takes a
+  while; it prints a line as it finishes each case.
 - A year with a file that can't be read is left out with a warning, and is read
   again on the next run.
 

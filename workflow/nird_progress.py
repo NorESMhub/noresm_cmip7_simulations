@@ -41,6 +41,10 @@ except ImportError:
 # The variables whose global annual means the page plots, next to this script.
 GLOBAL_MEANS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "global_means.yaml")
 
+# Each case's global annual means as read so far, next to progress.json. It is written after
+# each case, so a run that is stopped keeps what it has read, and the next run starts from it.
+MEANS_FILE = "global_means.json"
+
 REPO = "NorESMhub/noresm_cmip7_simulations"
 
 # The NorESM3 CMIP7 experiments spreadsheet and its DECK_FASTTRACK tab, which the page's runs
@@ -981,6 +985,25 @@ def read_global_means(path):
     return variables
 
 
+def save_global_means(path, variables, saved, gid):
+    """Writes {"variables": variables, "cases": saved} to path by way of a temporary file, so a
+    run that is stopped while writing leaves the last whole file. The page reads it as well as
+    progress.json, so its charts fill in as each case is read.
+
+    variables: [{name, label, units}], from global_means.yaml.
+    saved: {"<issue> <case>": {name: [[year, mean], ...]}}.
+    gid: the group of the directory progress.json is in."""
+    tmp = shared_temp(path, gid)
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"variables": variables, "cases": saved}, f)
+        os.replace(tmp, path)
+    except OSError:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+
+
 def monthly_global_means(path, names):
     """{name: global mean} in one monthly CAM history file, each column weighted by its area,
     from the file's area(ncol). A file with more than one time is averaged over them. A name
@@ -1087,6 +1110,28 @@ def main():
               "those from the last run are kept")
         variables = earlier_variables
     names = [v["name"] for v in variables]
+
+    # What is written next to progress.json gets the group of its directory, as share() says.
+    directory = os.path.dirname(os.path.abspath(args.out))
+    try:
+        gid = os.stat(directory).st_gid
+    except OSError as e:
+        raise Failed(f"{directory} can't be written to: {e}") from e
+    # The global means saved case by case, by a run that finished or one that was stopped, are
+    # newer than those in progress.json, so they replace them.
+    means_file = os.path.join(directory, MEANS_FILE)
+    try:
+        with open(means_file, encoding="utf-8") as f:
+            saved_means = json.load(f)["cases"]
+        for key, by_name in saved_means.items():
+            issue, case_name = key.split(" ", 1)
+            earlier_means[(int(issue), case_name)] = {n: dict((y, v) for y, v in series)
+                                                      for n, series in by_name.items()}
+    except FileNotFoundError:
+        saved_means = {}
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as e:
+        print(f"warning: {means_file} could not be read, so the global means start from progress.json: {e}")
+        saved_means = {}
 
     try:
         issues = fetch_issues(REPO)
@@ -1304,6 +1349,14 @@ def main():
                                             lambda message: print(f"warning: #{num} {name}: {message}"))
             except OSError as e:
                 unreadable("its monthly history files", e)
+            # Saved as soon as the case is read, so a run that is stopped keeps them.
+            key = f"{num} {name}"
+            if means != saved_means.get(key, {}):
+                saved_means[key] = means
+                try:
+                    save_global_means(means_file, variables, saved_means, gid)
+                except OSError as e:
+                    print(f"warning: the global means could not be saved to {means_file}: {e}")
         if means:
             case["globalMeans"] = means
         cases.append(case)
@@ -1314,8 +1367,9 @@ def main():
                 report += f"; start date {startdate}"
         else:
             report = "no output on NIRD" if found_dates is False else "no dated files"
-        # Problems with the run script are printed with the case's line.
-        print(f"#{num} {title} [{', '.join(labels) or 'no labels'}]: " + "; ".join([report] + notes))
+        # Problems with the run script are printed with the case's line. It is flushed, so a
+        # log written by a run in the background shows each case as it is done.
+        print(f"#{num} {title} [{', '.join(labels) or 'no labels'}]: " + "; ".join([report] + notes), flush=True)
 
     # When the progress was written, in NIRD's local time with its time zone, e.g. CET.
     now = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
@@ -1336,12 +1390,6 @@ def main():
     # Each case's validation report is copied next to progress.json, where the web server
     # serves it, and only what has changed since the last run is copied. A report that can't
     # be copied is left without a link, with a warning, rather than stopping the update.
-    # What is written next to progress.json gets the group of its directory, as share() says.
-    directory = os.path.dirname(os.path.abspath(args.out))
-    try:
-        gid = os.stat(directory).st_gid
-    except OSError as e:
-        raise Failed(f"{directory} can't be written to: {e}") from e
     copies = os.path.join(directory, VALIDATION_COPIES)
     for case in cases:
         if case.get("case") not in reports:
