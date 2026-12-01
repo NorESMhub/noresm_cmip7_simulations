@@ -143,6 +143,10 @@ changed by editing it there, and the code `nird_progress.py` uses to build
    files supply the numbers. A run whose configuration is not in `COSTS` at all
    is left out of the web page, and `nird_progress.py` prints a warning about it.
 4. It takes the number of members and years of each run from the spreadsheet.
+   It also reads the `Type of output` column, for the output a run is planned to
+   write besides the base output: "high frequency" or "hf" means `hf`, and
+   "aerocom" or "aerosol" means `aerosol`. The Cost plan uses it for the storage
+   of a run that has no run script yet.
 5. It writes the runs and their estimates into a copy of
    `scheduler_template.html`, which `nird_progress.py` then writes as
    `index.html`.
@@ -305,6 +309,17 @@ commands, as in `cd $CASEROOT && ./xmlchange`. A value that the script only
 knows when it runs, such as one from `$(date)`, is left out. If `RUN_REFCASE`
 is the name of another case, that case's issue is recorded as the parent.
 
+#### The case's extra output
+
+The script also reads which output the case writes besides the base output,
+from the CMIP7 user_mods directory that the run script gives `create_newcase
+--user-mods-dir`. The directory's name is `cmip7_history`, then `hf`, `aerocom`
+or `base`, then `Ghg`, `ESM` or both. `hf` is recorded as `hf`, for
+high-frequency output, and `aerocom` as `aerosol`, for the AeroCom aerosol
+output: `cmip7_historyhfaerocomGhgESM` gives `["hf", "aerosol"]`, and a `base`
+directory gives `[]`. A script that names no such directory records nothing.
+The set comes from the directory's name only, not from what the directory sets.
+
 #### The CMORization issues
 
 The web page links each case to the CMORization issues that name it. The name
@@ -383,8 +398,21 @@ the binary unit NIRD's quotas use; the Cost plan shows TiB. There are four parts
   after its date, e.g. `0101-01-01-00000`.
 
 For history, time series and CMORized files, the script records the GiB per
-simulated year, and the Cost plan multiplies it by each run's number of members
-and years. Restarts are not kept for every year, so they are counted by set
+simulated year, and the Cost plan multiplies it by each run's member-years.
+High-frequency and aerosol output take up more space: hf output more than
+doubles the history output. So each member-year is costed at the rate of cases
+that write the same extra output.
+
+- The years a case has run have the case's own output. The years a member
+  still has to run have its latest case's output. A member not started yet has
+  the output of the run's latest case, or else what the spreadsheet's `Type of
+  output` says, or else the base output only.
+- The rate comes from the run's own cases with that output, else from its
+  configuration's runs with it. With neither, it is the mean over the
+  configuration's cases, whatever their output, and the value's tooltip says
+  so. Other configurations aren't used, since they write other components.
+
+Restarts are not kept for every year, so they are counted by set
 instead: the script records the mean size of one set and the years between one
 set and the next, from the sets' dates. The Cost plan then counts, for each
 member, one set for every so many years of the run, or a single set if the case
@@ -479,10 +507,13 @@ above the tables shows every run in the plan.
 - The view by case puts an experiment's cases together, member by member, in the
   order they continue each other. The experiment and the member are named on
   their first row only, and a line separates one member's cases from the next. Each row gives the member, the NorESM3 beta
-  and resolution from the case name, the case name, the setup, the owner, the
-  issue and the model years the case covers.
+  and resolution from the case name, the case name, the setup, the extra
+  output, the owner, the issue and the model years the case covers.
   - The setup is E-driven for an `esm-` experiment, atmosphere only for an
     atmosphere-only one, and C-driven otherwise.
+  - The output column has a tag for each extra output the case writes: `hf`
+    for high-frequency output and `aerosol` for the AeroCom aerosol output. A
+    case with only the base output has none.
   - A case covers the years from its start year to the year before the next
     case's start year. The last case covers the years up to the last full model
     year on NIRD. A member that is not completed has its planned last year in
@@ -508,8 +539,12 @@ above the tables shows every run in the plan.
   the machine its most recent job ran on, from the end dates of the jobs in its
   cases' timing files, and on Olivia until its cases have timing files.
 - The output sizes give the storage estimate for each run in the Cost plan.
+- In Timings by experiment, a run whose cases write hf or aerosol output has
+  a tag for each, since that output slows a run down. Hovering over the run's
+  name shows which cases write which output, since the timings are a mean over them.
 - In the cost tables, a value measured from the run's own cases is in the usual
-  colour. A value taken from its configuration is an estimate, and is shown in
-  orange italics in an orange pill. "Where the estimates come from", closed
+  colour. A value taken from its configuration, or for storage from other runs
+  with the same output, is an estimate, and is shown in
+  blue-grey italics in a blue-grey pill. "Where the estimates come from", closed
   until opened, lists for each configuration the runs whose timing files and output supply the estimate, and
   the runs that use it.

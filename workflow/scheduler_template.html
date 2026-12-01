@@ -35,8 +35,8 @@
 
     --focus-ring: #2a78d6;
     /* An estimated cost, throughput or storage: its configuration's, not measured from the run's own cases. */
-    --estimate:   #9a4300;
-    --estimate-wash: #ffe8c7;
+    --estimate:   #2f4a6d;
+    --estimate-wash: #dde6f0;
     /* The sections of the tracker's view by case, coloured as in the meeting slides. */
     --sec-picontrol: #d9a400;
     --sec-historical: #2a78d6;
@@ -76,8 +76,8 @@
       --danger:          #e66767;
       --danger-wash:     #3a1c1c;
       --focus-ring: #3987e5;
-      --estimate:   #ffc069;
-      --estimate-wash: #4a3212;
+      --estimate:   #c9d8ea;
+      --estimate-wash: #2a3a50;
       --sec-picontrol: #f0c040;
       --sec-historical: #4f95ec;
       --sec-1pct: #6fbf8f;
@@ -116,8 +116,8 @@
     --danger:          #e66767;
     --danger-wash:     #3a1c1c;
     --focus-ring: #3987e5;
-    --estimate:   #ffc069;
-    --estimate-wash: #4a3212;
+    --estimate:   #c9d8ea;
+    --estimate-wash: #2a3a50;
     --sec-picontrol: #f0c040;
     --sec-historical: #4f95ec;
     --sec-1pct: #6fbf8f;
@@ -277,6 +277,14 @@
     line-height: 1.5;
   }
   .timing-note b{ font-weight: 600; }
+  .timing-note p{ margin: 0; }
+  .timing-note .timing-ens{ margin-top: 12px; }
+  .timing-cfgs{ list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+  .timing-cfgs li{ display: grid; grid-template-columns: 190px 1fr; gap: 4px 12px; align-items: baseline; }
+  .timing-cfg{ white-space: nowrap; }
+  .timing-runs{ display: flex; flex-wrap: wrap; gap: 4px; }
+  .timing-run{ padding: 0 7px; border-radius: 6px; background: color-mix(in srgb, var(--text-primary) 8%, transparent); font-family: "JetBrains Mono", monospace; font-size: 12px; line-height: 20px; }
+  @media (max-width: 600px){ .timing-cfgs li{ grid-template-columns: 1fr; } }
   .cost-table td, .cost-table th{ white-space: nowrap; }
   .cost-table td.n, .cost-table th.n{ text-align: right; font-variant-numeric: tabular-nums; }
   /* A table for each MIP, with the same fixed column widths, as in the tracker. */
@@ -306,7 +314,7 @@
   .cost-table tr.ct-off td{ color: var(--text-muted); }
   .cost-table .ct-name{ font-weight: 600; }
   .cost-table .ct-muted{ color: var(--text-muted); }
-  /* An estimated value sits in an orange pill, in orange italics; the cell itself is not shaded. */
+  /* An estimated value sits in a blue-grey pill, in blue-grey italics; the cell itself is not shaded. */
   .est-val, .est-key{ display: inline-block; padding: 0 7px; border-radius: 999px; color: var(--estimate); background: var(--estimate-wash); font-style: italic; }
   .est-legend{ display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 10px; font-size: 12.5px; color: var(--text-secondary); }
   .est-legend .meas-key{ color: var(--text-primary); font-family: "JetBrains Mono", monospace; }
@@ -648,6 +656,10 @@
   #simTables table.case-table td.case-name{ font-family: "JetBrains Mono", monospace; font-size: 12px; }
   #simTables table.case-table td.case-exp{ font-weight: 600; }
   #simTables table.case-table .planned{ color: var(--text-muted); }
+  #simTables table.case-table td.case-output{ white-space: normal; }
+  .output-tag{ display: inline-block; margin-right: 4px; padding: 0 6px; border: 1px solid currentColor; border-radius: 8px; background: color-mix(in srgb, currentColor 16%, transparent); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
+  .output-hf{ color: var(--sec-historical); }
+  .output-aerosol{ color: var(--sec-1pct); }
   #simTables tr.row-disabled{ opacity: 0.5; }
   #simTables tr.row-disabled td.col-name .sim-name{ text-decoration: line-through; text-decoration-color: var(--text-muted); }
   #simTables tr.row-completed td.col-name .sim-name{ font-style: italic; }
@@ -827,7 +839,7 @@
       <p class="editor-caption">The runs with a case issue, with their cost and throughput on each machine.</p>
       <ul class="caption-list">
         <li><b>Measured:</b> from the run's timing files on <span class="machine-tag">Olivia</span> or <span class="machine-tag machine-betzy">Betzy</span>, the mean over its jobs, each weighted by the years it simulated. Click a run's job count to plot its SYPD and cost job by job.</li>
-        <li><b>Estimated:</b> a run with no timing files on a machine yet shows its configuration's value in <span class="est-key">an orange pill</span>, and is costed with it.</li>
+        <li><b>Estimated:</b> a run with no timing files on a machine yet shows its configuration's value in <span class="est-key">a blue-grey pill</span>, and is costed with it.</li>
       </ul>
     </div>
     <div class="table-scroll">
@@ -866,11 +878,12 @@
         <li><b>Days to run a member</b> is how long one member takes on its own: its years divided by its SYPD.</li>
         <li><b>Storage:</b> the four TiB columns are the output each run will leave on NIRD once all its members and years are done, not what is there now.
           <ul>
-            <li>History, time series and CMOR are members × years × the GiB per simulated year. Time series are cmip7-prep's, and are to be deleted.</li>
+            <li>History, time series and CMOR are member-years × the GiB per simulated year. Time series are cmip7-prep's, and are to be deleted.</li>
+            <li>High-frequency (hf) and aerosol output take more space, so each member-year is costed at the rate of cases that write the same output. The years a case has run have its own output. The years still to run have the output of the member's latest case, for a member not started yet that of the run's latest case, or else the spreadsheet's Type of output.</li>
             <li>Restarts are members × the restart sets each member will keep × the GiB of one set.</li>
           </ul>
         </li>
-        <li><b>Measured or estimated:</b> a value is measured if the run has timing files or output of its own on NIRD. Otherwise it is an estimate taken from its configuration, and shown in <span class="est-key">an orange pill</span>. Hover a value for where it comes from, or open "Where the estimates come from" below the index.</li>
+        <li><b>Measured or estimated:</b> a value is measured if the run has timing files or output of its own on NIRD. Otherwise it is an estimate taken from its configuration, or for storage from other runs with the same output, and shown in <span class="est-key">a blue-grey pill</span>. Hover a value for where it comes from, or open "Where the estimates come from" below the index.</li>
       </ul>
     </div>
     <div id="costTables"></div>
@@ -1087,14 +1100,80 @@
   // How many restart sets a member of the run will keep: one every everyYears over its
   // years, or one if the cases keep only one.
   const restSets = (r, years) => r.everyYears ? Math.max(1, Math.ceil(years / r.everyYears)) : 1;
-  // A run's planned output in TiB of each kind: members × years × GiB per simulated year,
-  // and for restarts members × sets × GiB per set.
+  // The extra output a case or run writes, as one key: "hf", "aerosol", "hf + aerosol" or
+  // "base". null if it isn't known, as for a case in a progress.json that doesn't record it.
+  const OUTPUT_SETS = ["hf", "aerosol"];
+  const outputKey = list => Array.isArray(list) ? (OUTPUT_SETS.filter(s => list.includes(s)).join(" + ") || "base") : null;
+  // The output a member will write from now on: that of its latest case whose run script gives
+  // it; for a run with no such case, the spreadsheet's Type of output; otherwise base.
+  function plannedOutput(row, cases){
+    const latest = cases.filter(c => outputKey(c.extraOutput)).sort((a, b) => b.issue - a.issue)[0];
+    if (latest) return { key: outputKey(latest.extraOutput), from: `the run script of #${latest.issue}` };
+    if (outputKey(row.extraOutput)) return { key: outputKey(row.extraOutput), from: "the spreadsheet's Type of output" };
+    return { key: "base", from: "no run script or Type of output in the spreadsheet" };
+  }
+  // The GiB per simulated year of one kind of output, for cases that write the output key: from
+  // the run's own cases with that output, else its configuration's. Failing those, from all its
+  // configuration's cases, whatever their output: other configurations write other components.
+  function outputRate(row, kind, key){
+    const tiers = [
+      { from: "this run's cases", own: true, cases: row.cases || [] },
+      { from: "its configuration's runs", cases: sims.filter(r => r.configId === row.configId).flatMap(r => r.cases || []) },
+    ];
+    for (const t of tiers){
+      const r = storageRates(t.cases.filter(c => outputKey(c.extraOutput) === key))[kind];
+      if (r) return { ...r, from: `${t.from} with ${key} output`, own: !!t.own };
+    }
+    const r = storageRates(tiers[1].cases)[kind];
+    return r ? { ...r, own: false, from: key === "unknown" ? "its configuration's runs"
+      : `its configuration's runs whatever their output, since none of their cases writes ${key} output yet` } : null;
+  }
+  // A run's planned output in TiB of each kind. History, time series and CMOR files: its
+  // member-years × the GiB per simulated year of the output written in them. The years a case
+  // has run are counted with its own output, and the years still to run with the output each
+  // member will write. Restarts: members × sets × GiB per set.
   function plannedStorage(row){
     const members = isRowOff(row) ? 0 : ensembleCount(row), years = Math.max(0, Number(row.years) || 0);
     const rates = storageOf(row), tb = {};
+    const cases = row.cases || [];
+    // The member-years by the output written in them, with what each count is from.
+    const byOutput = {};
+    const add = (key, what, y) => {
+      if (!(y > 0)) return;
+      const b = byOutput[key] = byOutput[key] || { key, years: 0, what: [] };
+      b.years += y;
+      if (!b.what.includes(what)) b.what.push(what);
+    };
+    const started = members ? ((autoRun(row) || {}).members || []).slice(0, members) : [];
+    started.forEach(m => {
+      // The years run so far, case by case, then the rest of the member's years.
+      let left = Math.min(years, m.years || 0);
+      (m.byCase || []).forEach(bc => {
+        const to = Number.isFinite(bc.to) ? bc.to : bc.shownTo;
+        const y = Math.min(left, Math.max(0, (Number.isFinite(to) ? to : Infinity) - bc.from + 1));
+        const c = cases.find(x => x.issue === bc.issue) || {};
+        add(outputKey(c.extraOutput) || "unknown", `run by #${String(bc.issue).padStart(3, "0")}`, y);
+        left -= y;
+      });
+      const next = plannedOutput(row, cases.filter(c => c.variant === m.variant));
+      add(next.key, `still to run, from ${next.from}`, left + (m.completed ? 0 : years - Math.min(years, m.years || 0)));
+    });
+    const next = plannedOutput(row, cases);
+    add(next.key, `members not started, from ${next.from}`, Math.max(0, members - started.length) * years);
     STORAGE_KINDS.forEach(k => {
-      const r = rates[k.key];
-      tb[k.key] = !r ? null : k.key === "rest" ? members * restSets(r, years) * r.setGib / 1024 : members * years * r.rate / 1024;
+      if (k.key === "rest"){
+        tb.rest = rates.rest ? members * restSets(rates.rest, years) * rates.rest.setGib / 1024 : null;
+        return;
+      }
+      const parts = Object.values(byOutput).map(b => ({ ...b, rate: outputRate(row, k.key, b.key) }));
+      const known = parts.filter(p => p.rate);
+      if (!known.length){
+        tb[k.key] = null;
+        delete rates[k.key];
+        return;
+      }
+      tb[k.key] = known.reduce((s, p) => s + p.years * p.rate.rate, 0) / 1024;
+      rates[k.key] = { parts, own: parts.every(p => p.rate && p.rate.own) };
     });
     return { rates, tb };
   }
@@ -1105,11 +1184,11 @@
     if (it.off) return '<td class="n"><span class="ct-muted">–</span></td>';
     if (v === null) return `<td class="n" title="No ${k.label.toLowerCase()} output on NIRD yet for this run or its configuration"><span class="ct-muted">–</span></td>`;
     const r = it.rates[k.key];
-    const from = r.own ? "measured from this run's cases" : "estimated: no output of this run yet, so measured from its configuration's runs";
     const title = k.key === "rest"
-      ? `${r.setGib.toFixed(1)} GiB per restart set, ${r.everyYears ? `one every ${r.everyYears} years, so ${restSets(r, it.years)} sets per member` : "one set kept per member"}, ${from}`
-      : `${r.rate.toFixed(2)} GiB per simulated year, ${from}`
-        + (r.parts ? "\n" + Object.entries(r.parts).map(([p, g]) => `${p}: ${g.toFixed(2)} GiB`).join("\n") : "");
+      ? `${r.setGib.toFixed(1)} GiB per restart set, ${r.everyYears ? `one every ${r.everyYears} years, so ${restSets(r, it.years)} sets per member` : "one set kept per member"}, `
+        + (r.own ? "measured from this run's cases" : "estimated: no output of this run yet, so measured from its configuration's runs")
+      : r.parts.map(p => `${p.years.toFixed(0)} member-years with ${p.key} output (${p.what.join("; ")}): `
+          + (p.rate ? `${p.rate.rate.toFixed(2)} GiB per simulated year, ${p.rate.own ? "measured from" : "estimated from"} ${p.rate.from}` : "no output to measure them from yet, so left out")).join("\n");
     return `<td class="n${r.own ? "" : " ct-est"}" title="${title.replace(/"/g, "&quot;")}">${r.own ? fmtTB(v) : `<span class="est-val">${fmtTB(v)}</span>`}</td>`;
   }
   // A blank ensemble size is "not decided yet": it schedules one member and is flagged.
@@ -1282,7 +1361,8 @@
           const uses = [];
           if (storeUsers.length) uses.push(`<li>used for ${names(storeUsers)}, which have no output yet</li>`);
           if (storePartly.length) uses.push(`<li>used for the columns of ${names(storePartly)} that have no output yet</li>`);
-          sub.push(`<li><b>Storage</b> from the output of ${names(storeRuns)}<ul>${uses.join("")}</ul></li>`);
+          sub.push(`<li><b>Storage</b> from the output of ${names(storeRuns)}, from cases that write the same extra output (hf, aerosol or base) where there are any. `
+            + `Hover a value for which.<ul>${uses.join("")}</ul></li>`);
         }
         lines.push(`<li><b>${esc(cfg.name)}</b><ul>${sub.join("")}</ul></li>`);
       });
@@ -1313,8 +1393,9 @@
         + groups.filter(g => g.res === res).map(g => `<a href="#${g.id}" title="${esc(g.mip)} ${esc(res)} · ${runs(g.list.length)}">${esc(g.mip)}</a>`).join("") + "</div>").join("")
       + '<div class="sim-index-line"><span class="sim-index-res">All</span><a href="#cost-all">Totals</a>'
       + (offItems.length ? '<a href="#cost-off">Not in the plan</a>' : "") + "</div></nav>"
-      + '<p class="est-legend"><span><span class="meas-key">1,234</span> measured from the run\'s own cases</span>'
-      + '<span><span class="est-key">1,234</span> estimated from its configuration; hover a value for where it comes from</span></p>';
+      + '<p class="est-legend"><span><b>Key:</b> a plain number, such as <span class="meas-key">2,784</span>, is measured from the run\'s own cases. '
+      + 'A number in a blue-grey pill, such as <span class="est-key">1,360</span>, is an estimate from its configuration, or for storage from runs that write the same output. '
+      + 'Hover any value to see where it comes from.</span></p>';
     html += estimateSources(active);
     groups.forEach(g => {
       const untimed = g.list.filter(it => it.core === null).length;
@@ -1375,15 +1456,18 @@
       const cfg = configs.find(c => c.id === r.configId);
       const name = cfg ? cfg.name : "?";
       if (!byCfg.has(name)) byCfg.set(name, []);
-      byCfg.get(name).push(r.name);
+      // Where the configuration's name gives the resolution, a run is named by its experiment.
+      byCfg.get(name).push(r.experiment && r.resolution && name.endsWith(` ${r.resolution}`) ? r.experiment : r.name);
     });
     const members = rows.reduce((s, r) => s + ensembleCount(r), 0);
-    const parts = Array.from(byCfg.entries())
-      .map(([cfg, names]) => `<b>${esc(cfg)}</b>: ${names.map(esc).join(", ")}`);
+    // One line for each configuration, its runs as chips that wrap.
+    const parts = Array.from(byCfg.entries()).map(([cfg, names]) =>
+      `<li><span class="timing-cfg"><b>${esc(cfg)}</b> · ${names.length} run${names.length === 1 ? "" : "s"}</span>`
+      + `<span class="timing-runs">${names.map(n => `<span class="timing-run">${esc(n)}</span>`).join("")}</span></li>`);
     timingNote.hidden = false;
-    timingNote.innerHTML = `<b>${rows.length} run${rows.length === 1 ? "" : "s"} (${members} member${members === 1 ? "" : "s"}) need timing</b> and are left out of the cost totals until their configuration has a timing.<br>`
-      + parts.join(" · ")
-      + (ensMsg ? `<br><br>${ensMsg}` : "");
+    timingNote.innerHTML = `<p>The following <b>${rows.length} run${rows.length === 1 ? "" : "s"} (${members} member${members === 1 ? "" : "s"}) need${rows.length === 1 ? "s" : ""} timing</b> and ${rows.length === 1 ? "is" : "are"} left out of the cost totals until ${rows.length === 1 ? "its configuration has a timing" : "their configurations have timings"}.</p>`
+      + `<ul class="timing-cfgs">${parts.join("")}</ul>`
+      + (ensMsg ? `<p class="timing-ens">${ensMsg}</p>` : "");
   }
 
   function renderTrackerStats(){
@@ -1769,6 +1853,19 @@
           const name = document.createElement("td");
           name.className = "col-name";
           name.textContent = k === 0 ? r.name : "";
+          // Tags for the extra output the run's cases write, which slows a run down. On hover,
+          // which cases write which output, since one run's cases may differ.
+          const bySet = {};
+          (r.cases || []).forEach(c => { const key = outputKey(c.extraOutput); if (key) (bySet[key] = bySet[key] || []).push(c.issue); });
+          if (k === 0 && Object.keys(bySet).some(key => key !== "base")){
+            OUTPUT_SETS.filter(s => (r.cases || []).some(c => (c.extraOutput || []).includes(s))).forEach(s => {
+              const tag = document.createElement("span");
+              tag.className = `output-tag output-${s}`; tag.textContent = s;
+              name.append(" ", tag);
+            });
+            name.title = "The cases' extra output, which the timings are a mean over:\n"
+              + Object.entries(bySet).map(([key, issues]) => `${key}: ${issues.map(i => `#${String(i).padStart(3, "0")}`).join(", ")}`).join("\n");
+          }
           tr.appendChild(name);
           const machine = document.createElement("td");
           machine.innerHTML = `<span class="machine-tag machine-${mc.key}">${mc.label}</span>`;
@@ -2090,8 +2187,8 @@
   ];
   const caseSection = experiment => CASE_SECTIONS.find(s => s.test(String(experiment || "")));
 
-  // The tick box, Experiment, Member, Ver., Res., Case name, Setup, Owner, Issue, Years.
-  const CASE_COL_WIDTHS = [3, 12, 8, 5, 4, 33, 8, 9, 6, 12];
+  // The tick box, Experiment, Member, Ver., Res., Case name, Setup, Output, Owner, Issue, Years.
+  const CASE_COL_WIDTHS = [3, 11, 7, 4, 4, 25, 8, 13, 8, 5, 12];
 
   // The cases ticked in the view by case, by issue number, and whether only those are shown.
   // They are kept while the page is open, not when it is opened again.
@@ -2161,10 +2258,11 @@
       simTables.appendChild(none);
       return;
     }
-    const heads = ["Member", "Ver.", "Res.", "Case name", "Setup", "Owner", "Issue", "Years"];
+    const heads = ["Member", "Ver.", "Res.", "Case name", "Setup", "Output", "Owner", "Issue", "Years"];
     const titles = {
       "Ver.": "The NorESM3 beta, from the case name",
       "Setup": "E-driven for an emission-driven experiment, esm-*, and C-driven otherwise",
+      "Output": "The output the case writes besides the base output, from its run script's --user-mods-dir: hf for high-frequency output and aerosol for the AeroCom aerosol output",
       "Years": "The model years the case covers. In brackets, the member's planned last year",
     };
     groups.forEach(group => {
@@ -2222,6 +2320,12 @@
           link.textContent = c.case || `#${bc.issue}`;
           tdCase.appendChild(link);
           cell(caseSetup(row));
+          const tdOutput = cell("", "case-output");
+          (c.extraOutput || []).forEach(name => {
+            const tag = document.createElement("span");
+            tag.className = `output-tag output-${name}`; tag.textContent = name;
+            tdOutput.appendChild(tag);
+          });
           cell(c.owner || "");
           const tdIssue = cell("");
           const issueLink = document.createElement("a");

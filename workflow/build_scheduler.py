@@ -24,6 +24,7 @@ import csv
 import io
 import json
 import os
+import re
 
 # The page template, next to this script.
 TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "scheduler_template.html")
@@ -35,6 +36,10 @@ NO_PARENT = {"", "-", "obs product"}
 # The spreadsheet's column, L, with the resolutions each experiment is run at, e.g. "LM, MM".
 # It is found by its heading, so the columns before it may change.
 RESOLUTION_COLUMN = "Resolution"
+
+# The spreadsheet's column with the output each experiment is planned to write besides the
+# base output, e.g. "High frequency + aerocom". It may be blank.
+OUTPUT_COLUMN = "Type of output"
 
 
 def read_experiments(text):
@@ -107,6 +112,21 @@ def atmosphere_only(exp):
 
     exp: one experiment, a row of the spreadsheet as read_experiments() gives it."""
     return exp.get("required_model_components", "").strip().upper().startswith(("AGCM", "NAGCM"))
+
+
+def planned_output(exp):
+    """The output the experiment is planned to write besides the base output, from the
+    spreadsheet's Type of output column: "hf" for high-frequency output and "aerosol" for
+    AeroCom aerosol output, e.g. ["hf", "aerosol"] for "High frequency + aerocom". None if the
+    column is blank.
+
+    exp: one experiment, a row of the spreadsheet as read_experiments() gives it."""
+    text = exp.get(OUTPUT_COLUMN, "").strip().lower()
+    if not text:
+        return None
+    hf = "high frequency" in text or "high-frequency" in text or re.search(r"\bhf\b", text)
+    aerosol = "aerocom" in text or "aerosol" in text
+    return [name for name, on in (("hf", hf), ("aerosol", aerosol)) if on]
 
 
 def experiment_rules(costs):
@@ -214,6 +234,7 @@ def build(experiments, costs):
                 # The DECK experiments are grouped under their activity, CMIP.
                 "mip": "CMIP" if tier == "DECK" or activity in ("", "CMIP") else activity,
                 "amip": "Yes" if atmosphere_only(e) else "No",
+                "extraOutput": planned_output(e),
             })
     return configs, sims, warnings
 

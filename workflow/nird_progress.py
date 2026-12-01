@@ -369,6 +369,28 @@ def script_case_name(text):
     return name if name.strip(UNKNOWN) else None
 
 
+# A CMIP7 user_mods directory: cmip7_history, then hf, aerocom or base, then Ghg, ESM or both.
+CMIP7_USER_MODS = re.compile(r"^cmip7_history(hf)?(aerocom)?(base)?(?:ghg)?(?:esm)?(?:ghg)?$", re.I)
+
+
+def extra_output(text):
+    """The output, besides the base output, that a run script's case writes: a list of "hf"
+    (high-frequency output) and "aerosol" (the AeroCom aerosol output), from the CMIP7 user_mods
+    directory create_newcase's --user-mods-dir names, e.g. cmip7_historyhfaerocomGhgESM gives
+    ["hf", "aerosol"]. None if the script names no such directory.
+
+    text: the run script's text."""
+    text = re.sub(r"\\\n", " ", text)
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#"):
+            continue
+        if m := re.search(r"create_newcase\b.*?--user-mods-dirs?(?:\s+|=)(\"[^\"]*\"|'[^']*'|[^\s;]+)", line):
+            d = CMIP7_USER_MODS.match(m.group(1).strip("\"'").rstrip("/").split("/")[-1])
+            return [name for name, part in (("hf", 1), ("aerosol", 2)) if d.group(part)] if d else None
+    return None
+
+
 def name_pattern(name, unknown):
     """A regular expression for the case names that fit name, in which each unknown part
     stands for one part of a case name without a dot, such as the 20261016 of
@@ -1057,6 +1079,8 @@ def main():
                 "labels": labels, "completed": "completed" in labels}
         if variant:
             case["variant"] = variant
+        if (extra := extra_output(text)) is not None:
+            case["extraOutput"] = extra
         # A directory on NIRD this user can't read is left out with a warning, and the rest
         # of the case is still read.
         def unreadable(what, e):
