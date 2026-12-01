@@ -112,7 +112,7 @@ from GitHub, and what is read from NIRD.
 
 | File | What it does | When it is run |
 |---|---|---|
-| `nird_progress.py` | It reads the GitHub issues, the run scripts, the case directories on NIRD and the CMORization directories, and writes `progress.json`. It then downloads the spreadsheet and builds `index.html` from it with `build_scheduler.py`. A case's directory on NIRD that can't be read is left out of that case with a warning, and the script carries on. If GitHub, the spreadsheet or `global_means.yaml` can't be read, or the page can't be built, it updates neither file. | It is run on NIRD whenever the tracker is to be updated: after new output reaches NIRD, or after the spreadsheet changes. The current plan is to run this as a daily cron job on NIRD. |
+| `nird_progress.py` | It reads the GitHub issues and the run scripts, downloads the spreadsheet and builds `index.html` from it with `build_scheduler.py`. It then reads the case directories on NIRD and the CMORization directories, and writes `progress.json`. A case's directory on NIRD that can't be read is left out of that case with a warning, and the script carries on. If GitHub, the spreadsheet or `global_means.yaml` can't be read, or the page can't be built, it updates neither file. | It is run on NIRD whenever the tracker is to be updated: after new output reaches NIRD, or after the spreadsheet changes. The current plan is to run this as a daily cron job on NIRD. |
 | `build_scheduler.py` | It holds the cost table, and the code that builds `index.html` from the spreadsheet and `scheduler_template.html`. | It is not run on its own: `nird_progress.py` uses it to build the page. |
 | `scheduler_template.html` | It holds the web page's layout, text and JavaScript, and becomes `index.html`. Its JavaScript reads `progress.json` and fills in the tracker. | Its JavaScript runs in the browser each time the web page is opened. |
 | `global_means.yaml` | It lists the variables whose global annual means the page plots, each with its name in the CAM history files, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
@@ -172,8 +172,10 @@ The web page shows how far each case has run, how much of its output has been
 CMORized, what it costs and how much storage it needs. The script collects this
 information for every case issue, as described in the sections below.
 
-The script updates `progress.json` and `index.html` only if it has read
-everything and built the page without an error. The script stops with a
+The script writes `index.html` as soon as it has read GitHub and built the
+page, before it reads the case directories on NIRD. So a change to the template
+shows at once, and the global means fill in on the page as each case is read.
+It writes `progress.json` once it has read everything. The script stops with a
 message saying why, and both files stay as they were, if any of the following
 happens:
 
@@ -185,13 +187,12 @@ happens:
   one run script, or a run script is not in an experiment directory,
   `scripts/<MIP>/<experiment>/`.
 - The spreadsheet can't be downloaded, or has no runs in the plan.
-- The page can't be built.
+- The page can't be built or written.
 
-It builds the page before writing anything, writes both files to temporary
-files, and then moves them into place, so that the web page never reads a
-half-written file. The validation reports are copied just before, so if the
-two files can't be written, the copies may already be new; the script's
-message then says so. Each run's temporary files have names of their own, so a
+It writes each file to a temporary file and then moves it into place, so that
+the web page never reads a half-written file. The validation reports are
+copied just before `progress.json` is written, so if it can't be written, the
+page and the copies may already be new; the script's message then says so. Each run's temporary files have names of their own, so a
 file left by a run that was stopped can't get in the way. Everything the
 script writes in the page's directory, including the copies of the validation
 reports, gets that directory's group and is writable by the group, whatever

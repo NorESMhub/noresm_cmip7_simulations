@@ -54,13 +54,14 @@ SHEET_TAB = "13331701"
 
 
 class Failed(Exception):
-    """Something the tracker needs could not be read or written, so neither progress.json nor
-    the page is updated. copied is whether the validation report copies had already been
-    updated by then."""
+    """Something the tracker needs could not be read or written, so progress.json is not
+    updated. copied is whether the validation report copies had already been updated by then,
+    and page whether the page had."""
 
-    def __init__(self, message, copied=False):
+    def __init__(self, message, copied=False, page=False):
         super().__init__(message)
         self.copied = copied
+        self.page = page
 
 
 # Where things are on NIRD. {case} is a case's name; {resolution}, {experiment} and
@@ -1061,11 +1062,12 @@ def annual_global_means(directory, names, kept, warn):
 def main():
     """Reads the case issues and the CMORization issues on GitHub, the run scripts on the
     CMIP7_Runscripts branch, the case directories on NIRD and the spreadsheet, and writes
-    progress.json and the page. A case's directory on NIRD that can't be read is left out of
-    that case with a warning, and the run carries on. Raises Failed, and leaves both files as
-    they were, if GitHub, the spreadsheet or global_means.yaml can't be read, the page can't
-    be built, or the files can't be written. Only a failure to write them comes after the validation reports
-    have been copied.
+    progress.json and the page. The page is written first, before the case directories are
+    read, and progress.json last. A case's directory on NIRD that can't be read is left out
+    of that case with a warning, and the run carries on. Raises Failed, and leaves both files
+    as they were, if GitHub, the spreadsheet or global_means.yaml can't be read, or the page
+    can't be built or written. Only a failure to write progress.json comes after the page and
+    the validation reports have been written.
 
     On NIRD the script is run with no arguments. Its two arguments are for testing a change
     without touching the published page, and for measuring the storage again."""
@@ -1216,6 +1218,32 @@ def main():
         tracked.append((issue, num, title, labels, script, text, name or title, experiment, notes))
     # A case's parent is the issue whose case is its RUN_REFCASE.
     issue_of_case = {name: num for _, num, _, _, _, _, name, _, _ in tracked}
+
+    # The page, index.html next to progress.json, built from the spreadsheet, the plan and the
+    # template; it reads progress.json and global_means.json when it is opened. It is written
+    # now, before the case directories are read, so that a change to the template shows at
+    # once, and the global means fill in on it as each case is read. It is written to a
+    # temporary file first and then moved into place, so it is never seen half written.
+    page = os.path.join(directory, "index.html")
+    sheet = {"url": f"{SHEET}/edit?gid={SHEET_TAB}#gid={SHEET_TAB}",
+             "read": datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")}
+    sheet_text = fetch_sheet()
+    try:
+        text, _, sims, warnings = build_scheduler.page_text(sheet_text, sheet)
+    except (OSError, ValueError) as e:
+        raise Failed(f"The page could not be built: {e}") from e
+    if not sims:
+        raise Failed("The page could not be built: the spreadsheet has no runs in the plan.")
+    tmp = shared_temp(page, gid)
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, page)
+    except OSError as e:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise Failed(f"{page} could not be written: {e}") from e
+    print(f"{page}: {len(sims)} runs", flush=True)
 
     cases = []
     # Each case's validation report, by case name, to be copied next to progress.json.
@@ -1374,18 +1402,6 @@ def main():
     # When the progress was written, in NIRD's local time with its time zone, e.g. CET.
     now = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
     data = {"updated": now, "repo": REPO, "cases": cases, "skipped": skipped, "globalMeans": variables}
-    # The page, index.html next to progress.json, built from the spreadsheet, the plan and the
-    # template; it reads progress.json when it is opened. It is built before anything is
-    # written, so that if it can't be built neither file is updated.
-    page = os.path.join(os.path.dirname(os.path.abspath(args.out)), "index.html")
-    sheet = {"url": f"{SHEET}/edit?gid={SHEET_TAB}#gid={SHEET_TAB}", "read": now}
-    sheet_text = fetch_sheet()
-    try:
-        text, _, sims, warnings = build_scheduler.page_text(sheet_text, sheet)
-    except (OSError, ValueError) as e:
-        raise Failed(f"The page could not be built: {e}") from e
-    if not sims:
-        raise Failed("The page could not be built: the spreadsheet has no runs in the plan.")
 
     # Each case's validation report is copied next to progress.json, where the web server
     # serves it, and only what has changed since the last run is copied. A report that can't
@@ -1399,33 +1415,29 @@ def main():
         except OSError as e:
             del case["validationReport"]
             print(f"warning: #{case['issue']}'s validation report could not be copied: {e}")
-    # Both files are written to temporary files first and then moved into place, so the page
-    # never reads a half-written file.
-    temps = {}
+    # progress.json is written to a temporary file first and then moved into place, so the
+    # page never reads a half-written file.
+    tmp = shared_temp(args.out, gid)
     try:
-        for path, content in ((args.out, json.dumps(data, indent=1)), (page, text)):
-            temps[path] = shared_temp(path, gid)
-            with open(temps[path], "w", encoding="utf-8") as f:
-                f.write(content)
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(json.dumps(data, indent=1))
+        os.replace(tmp, args.out)
     except OSError as e:
-        for tmp in temps.values():
-            if os.path.exists(tmp):
-                os.remove(tmp)
-        raise Failed(f"{path} could not be written: {e}", copied=bool(reports)) from e
-    for path, tmp in temps.items():
-        os.replace(tmp, path)
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise Failed(f"{args.out} could not be written: {e}", copied=bool(reports), page=True) from e
     for w in warnings:
         print("warning:", w)
     print(f"{args.out}: {len(cases)} cases")
-    print(f"{page}: {len(sims)} runs")
 
 
 if __name__ == "__main__":
     try:
         main()
     except Failed as e:
-        sys.exit(f"{e}\nprogress.json and the page are as they were."
-                 + (f" The validation report copies in {VALIDATION_COPIES}/ may have been updated."
-                    if e.copied else " Nothing was updated."))
+        done = (["the page"] if e.page else []) + ([f"the validation report copies in {VALIDATION_COPIES}/"] if e.copied else [])
+        sys.exit(f"{e}\nprogress.json is as it was."
+                 + (f" {' and '.join(done).capitalize()} may have been updated." if done else " Nothing was updated."))
     except (OSError, ValueError, http.client.HTTPException) as e:
-        sys.exit(f"GitHub, the spreadsheet or NIRD could not be read: {e}\nNothing was updated: progress.json and the page are as they were.")
+        sys.exit(f"GitHub, the spreadsheet or NIRD could not be read: {e}\nprogress.json is as it was. "
+                 f"The page and {MEANS_FILE} may have been updated.")
