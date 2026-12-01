@@ -672,7 +672,8 @@
   /* The global means view: a chart for each section, under a bar in a pale tint of
      the section's colour. */
   .temp-section{ margin: 0 0 22px; }
-  .means-pick{ margin-right: 6px; font: inherit; font-size: 12.5px; }
+  p.means-hint{ margin: 4px 0 24px; font-size: 14px; line-height: 1.6; }
+  .means-pick{ margin-right: 8px; padding: 3px 6px; font: inherit; font-size: 15px; font-weight: 600; }
   .temp-section h3{ margin: 0 0 6px; padding: 6px 10px; font-size: 13px; font-weight: 700; border-left: 4px solid color-mix(in srgb, var(--sec) 45%, transparent); background: color-mix(in srgb, var(--sec) 10%, transparent); }
   .temp-chart{ position: relative; }
   .temp-chart svg{ display: block; width: 100%; height: auto; overflow: visible; }
@@ -2488,7 +2489,7 @@
   let globalMeanName = null;
   function renderGlobalMeansView(){
     const variables = (progressData && progressData.globalMeans) || [];
-    const hint = document.createElement("p"); hint.className = "sim-index-hint case-controls";
+    const hint = document.createElement("p"); hint.className = "sim-index-hint case-controls means-hint";
     simTables.appendChild(hint);
     if (!variables.length){
       hint.textContent = "No global means yet. nird_progress.py reads those listed in workflow/global_means.yaml when netCDF4 and yaml are installed.";
