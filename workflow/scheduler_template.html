@@ -313,6 +313,14 @@
   .cost-table tr.ct-total td{ font-weight: 700; border-top: 2px solid var(--border-strong); }
   .cost-table tr.ct-off td{ color: var(--text-muted); }
   .cost-table .ct-name{ font-weight: 600; }
+  /* A run with more than one output: a row for each below the run's own, which is their sum. */
+  /* A line below each run, after its rows by output, and none between a run's own rows. */
+  .cost-table tbody tr:not(.ct-total) td{ border-bottom: 1px solid var(--border-strong); }
+  .cost-table tbody tr.ct-split td, .cost-table tbody tr.ct-part:not(.ct-part-last) td{ border-bottom: none; }
+  .cost-table tr.ct-band td{ background: color-mix(in srgb, var(--text-primary) 5%, transparent); }
+  .cost-table tr.ct-part td{ font-size: 12.5px; color: var(--text-secondary); padding-top: 4px; padding-bottom: 4px; }
+  .cost-table tr.ct-part-last td{ padding-bottom: 8px; }
+  .cost-table tr.ct-part .ct-name{ font-weight: 400; padding-left: 18px; }
   .cost-table .ct-muted{ color: var(--text-muted); }
   /* An estimated value sits in a blue-grey pill, in blue-grey italics; the cell itself is not shaded. */
   .est-val, .est-key{ display: inline-block; padding: 0 7px; border-radius: 999px; color: var(--estimate); background: var(--estimate-wash); font-style: italic; }
@@ -660,6 +668,9 @@
   .output-tag{ display: inline-block; margin-right: 4px; padding: 0 6px; border: 1px solid currentColor; border-radius: 8px; background: color-mix(in srgb, currentColor 16%, transparent); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
   .output-hf{ color: var(--sec-historical); }
   .output-aerosol{ color: var(--sec-1pct); }
+  .output-base{ color: var(--text-muted); font-size: 12px; }
+  tr.timing-part td{ border-top: none; }
+  tr.timing-part td.col-name{ padding-left: 28px; }
   #simTables tr.row-disabled{ opacity: 0.5; }
   #simTables tr.row-disabled td.col-name .sim-name{ text-decoration: line-through; text-decoration-color: var(--text-muted); }
   #simTables tr.row-completed td.col-name .sim-name{ font-style: italic; }
@@ -838,7 +849,7 @@
       <h2>Timings by experiment</h2>
       <p class="editor-caption">The runs with a case issue, with their cost and throughput on each machine.</p>
       <ul class="caption-list">
-        <li><b>Measured:</b> from the run's timing files on <span class="machine-tag">Olivia</span> or <span class="machine-tag machine-betzy">Betzy</span>, the mean over its jobs, each weighted by the years it simulated. Click a run's job count to plot its SYPD and cost job by job.</li>
+        <li><b>Measured:</b> from the run's timing files on <span class="machine-tag">Olivia</span> or <span class="machine-tag machine-betzy">Betzy</span>, the mean over its jobs, each weighted by the years it simulated. Click a run's job count to plot its SYPD and cost job by job. High-frequency (hf) and aerosol output slow a run down, so a run whose cases write more than one kind of output has a line for each, from the cases that write it.</li>
         <li><b>Estimated:</b> a run with no timing files on a machine yet shows its configuration's value in <span class="est-key">a blue-grey pill</span>, and is costed with it.</li>
       </ul>
     </div>
@@ -875,6 +886,7 @@
       <ul class="caption-list">
         <li><b>The plan:</b> the runs, their members and their years come from the spreadsheet. The runs not in the plan for now are listed at the bottom.</li>
         <li><b>Core-hours</b> are members × years × the cost per simulated year, on the machine the run runs on: Betzy if its timing files say so, otherwise Olivia.</li>
+        <li><b>By output:</b> a run whose member-years write more than one kind of output, such as historical with one member writing hf and aerosol output, has a row for each below its own. Each is costed with the timing and storage of cases that write that output, and the run's row is their sum. Restarts are not split.</li>
         <li><b>Days to run a member</b> is how long one member takes on its own: its years divided by its SYPD.</li>
         <li><b>Storage:</b> the four TiB columns are the output each run will leave on NIRD once all its members and years are done, not what is there now.
           <ul>
@@ -1016,7 +1028,7 @@
       // Years done are clamped to the run's length, so they can't imply more progress than it has.
       const yearsCompleted = inProgress ? Math.min(years, Math.max(0, Number(row.yearsCompleted) || 0)) : 0;
       const progressFrac = years > 0 ? (yearsCompleted / years) : 0;
-      const costPerYear = Number(costOn(cfg, row)) || 0;
+      const costPerYear = remainingCostPerYear(cfg, row);
       const ens = ensembleCount(row);
       const running = inProgress ? runningCount(row) : 0;
       for (let k = 0; k < ens; k++){
@@ -1046,6 +1058,41 @@
   // cost totals.
   function hasTiming(cfg, row){
     return Number(sypdOn(cfg, row)) > 0;
+  }
+  // The combined timing on one machine of the cases that write the output key (of all the
+  // cases, if key is undefined); null if none of them has timing files there.
+  function timingOf(cases, mc, key){
+    const list = cases.filter(c => key === undefined || outputKey(c.extraOutput) === key)
+      .flatMap(c => (Array.isArray(c.timing) ? c.timing : []).filter(t => t.machine === mc.key && usableTiming(t)));
+    return list.length ? combineTimings(list) : null;
+  }
+  // A run's cost and throughput on its machine for member-years that write the output key, as
+  // { cost, sypd, own, from }: from its own cases with that output, else from its configuration's
+  // runs' cases with it. Failing those, from all its own cases, else its configuration's value.
+  // own is true only for a value measured from the run's own cases with that output. null
+  // without a configuration.
+  function outputTiming(row, cfg, key){
+    if (!cfg) return null;
+    const mc = machineOf(row), on = ` on ${mc.label}`;
+    let t = timingOf(row.cases || [], mc, key);
+    if (t) return { cost: t.cost, sypd: t.sypd, own: true, from: `Measured from this run's cases with ${key} output${on}` };
+    t = timingOf(sims.filter(r => r.configId === row.configId).flatMap(r => r.cases || []), mc, key);
+    if (t) return { cost: t.cost, sypd: t.sypd, own: false, from: `Estimated from the cases of ${cfg.name} with ${key} output${on}` };
+    const none = key === "unknown" ? "" : `, since none of its cases writes ${key} output yet`;
+    const own = ownTiming(row, mc);
+    if (own) return { cost: own.cost, sypd: own.sypd, own: key === "unknown",
+                      from: `${key === "unknown" ? "Measured" : "Estimated"} from all this run's cases${on}${none}` };
+    return { cost: cfg[mc.cost], sypd: cfg[mc.sypd], own: false,
+             from: cfg.measured && cfg.measured[mc.key]
+               ? `Estimated from the mean over the timing files of ${cfg.name}${on}${none}`
+               : `Estimated from an earlier timing of ${cfg.name}${on}` };
+  }
+  // The cost per simulated year of a run's years still to run, each costed by the output it
+  // will write; the run's own or its configuration's cost if it has none left to run.
+  function remainingCostPerYear(cfg, row){
+    const todo = memberYearsByOutput(row).todo, years = todo.reduce((s, p) => s + p.years, 0);
+    if (!years) return Number(costOn(cfg, row)) || 0;
+    return todo.reduce((s, p) => s + p.years * (Number((outputTiming(row, cfg, p.key) || {}).cost) || 0), 0) / years;
   }
   // Output on NIRD in GiB per simulated year, from the cases' storage in progress.json:
   // history by component, cmip7-prep's time series, and the CMOR files by tool. Restarts
@@ -1128,44 +1175,55 @@
     return r ? { ...r, own: false, from: key === "unknown" ? "its configuration's runs"
       : `its configuration's runs whatever their output, since none of their cases writes ${key} output yet` } : null;
   }
-  // A run's planned output in TiB of each kind. History, time series and CMOR files: its
-  // member-years × the GiB per simulated year of the output written in them. The years a case
-  // has run are counted with its own output, and the years still to run with the output each
-  // member will write. Restarts: members × sets × GiB per set.
-  function plannedStorage(row){
+  // A run's member-years by the output written in them, as { all, todo }: all its member-years,
+  // and the ones still to run. Each is a list of { key, years, what }, where what says where the
+  // years come from. The years a case has run have the case's own output; the years still to
+  // run have the output each member will write.
+  function memberYearsByOutput(row){
     const members = isRowOff(row) ? 0 : ensembleCount(row), years = Math.max(0, Number(row.years) || 0);
-    const rates = storageOf(row), tb = {};
     const cases = row.cases || [];
-    // The member-years by the output written in them, with what each count is from.
-    const byOutput = {};
-    const add = (key, what, y) => {
+    const all = {}, todo = {};
+    const add = (key, what, y, toRun) => {
       if (!(y > 0)) return;
-      const b = byOutput[key] = byOutput[key] || { key, years: 0, what: [] };
-      b.years += y;
-      if (!b.what.includes(what)) b.what.push(what);
+      (toRun ? [all, todo] : [all]).forEach(m => {
+        const b = m[key] = m[key] || { key, years: 0, what: [] };
+        b.years += y;
+        if (!b.what.includes(what)) b.what.push(what);
+      });
     };
     const started = members ? ((autoRun(row) || {}).members || []).slice(0, members) : [];
     started.forEach(m => {
       // The years run so far, case by case, then the rest of the member's years.
-      let left = Math.min(years, m.years || 0);
+      const done = Math.min(years, m.years || 0);
+      let left = done;
       (m.byCase || []).forEach(bc => {
         const to = Number.isFinite(bc.to) ? bc.to : bc.shownTo;
         const y = Math.min(left, Math.max(0, (Number.isFinite(to) ? to : Infinity) - bc.from + 1));
         const c = cases.find(x => x.issue === bc.issue) || {};
-        add(outputKey(c.extraOutput) || "unknown", `run by #${String(bc.issue).padStart(3, "0")}`, y);
+        add(outputKey(c.extraOutput) || "unknown", `run by #${String(bc.issue).padStart(3, "0")}`, y, false);
         left -= y;
       });
       const next = plannedOutput(row, cases.filter(c => c.variant === m.variant));
-      add(next.key, `still to run, from ${next.from}`, left + (m.completed ? 0 : years - Math.min(years, m.years || 0)));
+      add(next.key, `run, from ${next.from}`, left, false);
+      add(next.key, `still to run, from ${next.from}`, m.completed ? 0 : years - done, true);
     });
     const next = plannedOutput(row, cases);
-    add(next.key, `members not started, from ${next.from}`, Math.max(0, members - started.length) * years);
+    add(next.key, `members not started, from ${next.from}`, Math.max(0, members - started.length) * years, true);
+    return { all: Object.values(all), todo: Object.values(todo) };
+  }
+  // A run's planned output in TiB of each kind. History, time series and CMOR files: its
+  // member-years × the GiB per simulated year of the output written in them. Restarts:
+  // members × sets × GiB per set.
+  function plannedStorage(row){
+    const members = isRowOff(row) ? 0 : ensembleCount(row), years = Math.max(0, Number(row.years) || 0);
+    const rates = storageOf(row), tb = {};
+    const byOutput = memberYearsByOutput(row).all;
     STORAGE_KINDS.forEach(k => {
       if (k.key === "rest"){
         tb.rest = rates.rest ? members * restSets(rates.rest, years) * rates.rest.setGib / 1024 : null;
         return;
       }
-      const parts = Object.values(byOutput).map(b => ({ ...b, rate: outputRate(row, k.key, b.key) }));
+      const parts = byOutput.map(b => ({ ...b, rate: outputRate(row, k.key, b.key) }));
       const known = parts.filter(p => p.rate);
       if (!known.length){
         tb[k.key] = null;
@@ -1266,13 +1324,37 @@
       const estFrom = !cfg ? "" : cfg.measured && cfg.measured[mc.key]
         ? `Estimated: no timing files of this run on ${mc.label} yet, so the mean over the timing files of its configuration's runs, ${cfg.name}`
         : `Estimated: no timing files of this run on ${mc.label} yet, so an earlier timing of its configuration, ${cfg.name}`;
-      return {
+      const it = {
         r, cfg, res, off, members, years, cpy, sypd, memberYears, est, estFrom, ...plannedStorage(r),
         name: strip(r.name, res),
         mip: r.mip || "CMIP",
         core: cpy !== null && !off ? memberYears * cpy : null,
         days: sypd ? years / sypd : null,
+        wallDays: sypd && !off ? memberYears / sypd : null,
+        parts: [],
       };
+      // The member-years by the output written in them, each costed with the timing of cases
+      // that write that output. A run with more than one gets a row for each below its own.
+      if (!off && cpy !== null){
+        const parts = memberYearsByOutput(r).all.map(p => ({ ...p, t: outputTiming(r, cfg, p.key) }));
+        if (parts.length && parts.every(p => p.t && Number(p.t.cost) > 0 && Number(p.t.sypd) > 0)){
+          parts.forEach(p => { p.core = p.years * p.t.cost; p.wallDays = p.years / p.t.sypd; });
+          it.core = parts.reduce((s, p) => s + p.core, 0);
+          it.wallDays = parts.reduce((s, p) => s + p.wallDays, 0);
+          it.days = members ? it.wallDays / members : it.days;
+          if (parts.length === 1){
+            it.cpy = parts[0].t.cost; it.sypd = parts[0].t.sypd;
+            it.est = !parts[0].t.own; it.estFrom = parts[0].t.from;
+            it.outputKey = parts[0].key;
+          } else {
+            it.cpy = null; it.sypd = null;
+            it.est = parts.some(p => !p.t.own);
+            it.estFrom = "The sum over the rows below, one for each output";
+            it.parts = parts;
+          }
+        }
+      }
+      return it;
     });
     const sum = (list, k) => list.reduce((s, it) => s + (it[k] || 0), 0);
     // A group's TiB cells: the sum over its runs with a value.
@@ -1281,22 +1363,50 @@
       return got.length ? `<td class="n" title="${got.length} of ${list.length} runs have a value">${fmtTB(got.reduce((s, it) => s + it.tb[k.key], 0))}</td>` : "<td></td>";
     }).join("");
 
-    function rowHtml(it){
+    // Every other run, with its rows by output, is shaded, so one run is easy to tell from the next.
+    function rowHtml(it, i){
       const ens = normalizeEnsemble(it.r.ensemble);
       // A cost or throughput cell, in the estimate's colour when the run has no timing of its own.
       const timed = text => it.est && !it.off
         ? `<td class="n ct-est" title="${esc(it.estFrom)}"><span class="est-val">${text}</span></td>`
         : `<td class="n">${text}</td>`;
-      return `<tr${it.off ? ' class="ct-off"' : ""}>`
-        + `<td class="ct-name" title="${esc(it.name)}">${esc(it.name)}${machineOf(it.r).key !== MACHINES[0].key ? ` <span class="ct-muted" title="Costed on ${machineOf(it.r).label}, where its timing files say it runs">on ${machineOf(it.r).label}</span>` : ""}</td>`
+      const split = it.parts.length > 0;
+      const byOutput = '<td class="n" title="By output: see the rows below"></td>';
+      const band = i % 2 === 1 ? " ct-band" : "";
+      return `<tr class="${it.off ? "ct-off" : split ? "ct-split" : ""}${band}">`
+        + `<td class="ct-name" title="${esc(it.name)}">${esc(it.name)}${it.outputKey ? outputTags(it.outputKey) : ""}${machineOf(it.r).key !== MACHINES[0].key ? ` <span class="ct-muted" title="Costed on ${machineOf(it.r).label}, where its timing files say it runs">on ${machineOf(it.r).label}</span>` : ""}</td>`
         + `<td class="n">${ens === null ? '<span class="ct-muted" title="Not set yet; counted as one">–</span>' : ens}</td>`
         + `<td class="n">${fmtN(it.years)}</td>`
         + `<td class="n">${it.off ? dash : fmtN(it.memberYears)}</td>`
-        + (it.cpy !== null ? timed(fmtN(it.cpy)) : `<td class="n">${dash}</td>`)
-        + (it.sypd ? timed(it.sypd.toFixed(0)) : `<td class="n">${dash}</td>`)
+        + (split ? byOutput : it.cpy !== null ? timed(fmtN(it.cpy)) : `<td class="n">${dash}</td>`)
+        + (split ? byOutput : it.sypd ? timed(it.sypd.toFixed(0)) : `<td class="n">${dash}</td>`)
         + (it.core !== null ? timed(fmtM(it.core)) : `<td class="n">${it.off ? dash : '<span class="ct-muted">needs timing</span>'}</td>`)
         + (it.days !== null ? timed(it.days.toFixed(1)) : `<td class="n">${dash}</td>`)
-        + STORAGE_KINDS.map(k => storageCell(it, k)).join("") + "</tr>";
+        + STORAGE_KINDS.map(k => storageCell(it, k)).join("") + "</tr>"
+        + it.parts.map((p, j) => partRowHtml(it, p, band + (j === it.parts.length - 1 ? " ct-part-last" : ""))).join("");
+    }
+    // The tags for an output key, or nothing for the base output.
+    const outputTags = key => key === "base" || key === "unknown" ? ""
+      : " " + OUTPUT_SETS.filter(s => key.split(" + ").includes(s)).map(s => `<span class="output-tag output-${s}">${s}</span>`).join("");
+    // A row below a run for the member-years that write one output: their cost, throughput,
+    // core-hours and storage. Restarts are not split by output.
+    function partRowHtml(it, p, band){
+      const timed = text => !p.t.own
+        ? `<td class="n ct-est" title="${esc(p.t.from)}"><span class="est-val">${text}</span></td>`
+        : `<td class="n" title="${esc(p.t.from)}">${text}</td>`;
+      const storage = STORAGE_KINDS.map(k => {
+        if (k.key === "rest") return "<td></td>";
+        const r = it.rates[k.key], q = r && r.parts.find(x => x.key === p.key);
+        if (!q || !q.rate) return "<td></td>";
+        const v = q.years * q.rate.rate / 1024;
+        const title = `${q.rate.rate.toFixed(2)} GiB per simulated year, ${q.rate.own ? "measured from" : "estimated from"} ${q.rate.from}`;
+        return `<td class="n${q.rate.own ? "" : " ct-est"}" title="${esc(title)}">${q.rate.own ? fmtTB(v) : `<span class="est-val">${fmtTB(v)}</span>`}</td>`;
+      }).join("");
+      const label = p.key === "base" ? "base output" : p.key === "unknown" ? "output not known" : "";
+      return `<tr class="ct-part${band}"><td class="ct-name" title="${esc(p.what.join("; "))}">↳ ${label}${outputTags(p.key)}</td>`
+        + `<td></td><td></td><td class="n">${fmtN(p.years)}</td>`
+        + timed(fmtN(p.t.cost)) + timed(p.t.sypd.toFixed(0)) + timed(fmtM(p.core)) + "<td></td>"
+        + storage + "</tr>";
     }
     // A total's core-hours: the sum over its runs with a cost, or "needs timing" when none of
     // them has a cost yet, rather than a total of nothing. The table's heading says how many
@@ -1309,9 +1419,9 @@
     };
     // A total's days: how long all its members with a throughput take run one after another.
     const daysTotal = list => {
-      const timed = list.filter(it => !it.off && it.sypd);
+      const timed = list.filter(it => !it.off && it.wallDays !== null);
       return timed.length
-        ? `<td class="n" title="Days of wall-clock time all ${timed.length === list.length ? "" : `${timed.length} timed `}runs' members take, run one after another">${fmtN(timed.reduce((s, it) => s + it.memberYears / it.sypd, 0))}</td>`
+        ? `<td class="n" title="Days of wall-clock time all ${timed.length === list.length ? "" : `${timed.length} timed `}runs' members take, run one after another">${fmtN(timed.reduce((s, it) => s + it.wallDays, 0))}</td>`
         : "<td></td>";
     };
     const totalsRow = (label, list) => `<tr class="ct-total"><td colspan="3">${label}</td><td class="n">${fmtN(sum(list, "memberYears"))}</td>`
@@ -1340,7 +1450,7 @@
       const lines = [];
       configs.forEach(cfg => {
         const mine = list.filter(it => it.cfg === cfg);
-        const costUsers = mine.filter(it => it.est && it.cpy !== null);
+        const costUsers = mine.filter(it => it.est && it.core !== null);
         const untimed = mine.filter(it => it.core === null);
         // A run's storage is estimated where it has no output of that kind of its own yet:
         // in every column, or only in some.
@@ -1847,25 +1957,35 @@
         // One line for each machine the run has timing files on; a run with none yet gets
         // one line on its machine, with its configuration's value.
         const measured = MACHINES.filter(mc => ownTiming(r, mc));
-        (measured.length ? measured : [machineOf(r)]).forEach((mc, k) => {
-          const own = ownTiming(r, mc);
+        // On a machine where the run's cases write more than one output, which slows a run
+        // down, one line for each output, from the cases that write it.
+        const issuesOf = (mc, key) => (r.cases || []).filter(c => outputKey(c.extraOutput) === key && timingOf([c], mc))
+          .map(c => `#${String(c.issue).padStart(3, "0")}`);
+        const lines = (measured.length ? measured : [machineOf(r)]).flatMap(mc => {
+          const keys = [...new Set((r.cases || []).filter(c => timingOf([c], mc)).map(c => outputKey(c.extraOutput)))];
+          return keys.length > 1 && keys.every(Boolean)
+            ? keys.sort((a, b) => (a !== "base") - (b !== "base") || a.localeCompare(b))
+                .map(key => ({ mc, key, own: timingOf(r.cases, mc, key) }))
+            : [{ mc, key: keys.length === 1 ? keys[0] : null, own: ownTiming(r, mc) }];
+        });
+        lines.forEach(({ mc, key, own }, k) => {
           const tr = document.createElement("tr");
           const name = document.createElement("td");
           name.className = "col-name";
-          name.textContent = k === 0 ? r.name : "";
-          // Tags for the extra output the run's cases write, which slows a run down. On hover,
-          // which cases write which output, since one run's cases may differ.
-          const bySet = {};
-          (r.cases || []).forEach(c => { const key = outputKey(c.extraOutput); if (key) (bySet[key] = bySet[key] || []).push(c.issue); });
-          if (k === 0 && Object.keys(bySet).some(key => key !== "base")){
-            OUTPUT_SETS.filter(s => (r.cases || []).some(c => (c.extraOutput || []).includes(s))).forEach(s => {
-              const tag = document.createElement("span");
-              tag.className = `output-tag output-${s}`; tag.textContent = s;
-              name.append(" ", tag);
-            });
-            name.title = "The cases' extra output, which the timings are a mean over:\n"
-              + Object.entries(bySet).map(([key, issues]) => `${key}: ${issues.map(i => `#${String(i).padStart(3, "0")}`).join(", ")}`).join("\n");
+          const split = lines.filter(l => l.mc === mc).length > 1;
+          name.textContent = k === 0 ? r.name : split ? "↳" : "";
+          if (split && key === "base"){
+            const base = document.createElement("span");
+            base.className = "output-base"; base.textContent = "base output";
+            name.append(" ", base);
           }
+          if (key && key !== "base") key.split(" + ").forEach(s => {
+            const tag = document.createElement("span");
+            tag.className = `output-tag output-${s}`; tag.textContent = s;
+            name.append(" ", tag);
+          });
+          if (key) name.title = `The cases with ${key} output: ${issuesOf(mc, key).join(", ")}`;
+          if (split && k > 0) tr.className = "timing-part";
           tr.appendChild(name);
           const machine = document.createElement("td");
           machine.innerHTML = `<span class="machine-tag machine-${mc.key}">${mc.label}</span>`;
@@ -1876,7 +1996,7 @@
           cells.forEach((text, i) => {
             const td = document.createElement("td");
             td.className = "cfg-num" + (i === 0 ? " cfg-machine-start" : "") + (i < 2 ? (own ? ` measured machine-${mc.key}` : " estimate") : "");
-            if (i === 2 && own && own.runs.length) td.appendChild(sparkButton(r, mc, own));
+            if (i === 2 && own && own.runs.length) td.appendChild(sparkButton(split ? { ...r, name: `${r.name}, ${key} output` } : r, mc, own));
             else if (i < 2 && !own && text !== "–"){
               const pill = document.createElement("span");
               pill.className = "est-val";
@@ -1885,7 +2005,7 @@
             }
             else td.textContent = text;
             if (i < 2) td.title = own
-              ? `${r.name} on ${mc.label}: ${own.jobs} job${own.jobs === 1 ? "" : "s"} of ${own.cases} case${own.cases === 1 ? "" : "s"}, ${own.years} simulated years`
+              ? `${r.name}${split ? `, ${key} output,` : ""} on ${mc.label}: ${own.jobs} job${own.jobs === 1 ? "" : "s"} of ${own.cases} case${own.cases === 1 ? "" : "s"}, ${own.years} simulated years`
               : `No timing files of this run on ${mc.label} yet; the value of ${cfg ? cfg.name : "its configuration"}`;
             tr.appendChild(td);
           });

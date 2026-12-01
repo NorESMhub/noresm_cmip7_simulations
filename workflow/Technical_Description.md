@@ -538,13 +538,28 @@ above the tables shows every run in the plan.
   all keeps its estimate from `COSTS` in `build_scheduler.py`. A run is costed on
   the machine its most recent job ran on, from the end dates of the jobs in its
   cases' timing files, and on Olivia until its cases have timing files.
+- High-frequency and aerosol output make a run slower and larger: hf costs up
+  to about 20% more core-hours per simulated year. So a run's member-years are
+  costed by the output written in them, in the same way as its storage (see
+  "Output size"). Each output's cost and throughput come from the run's own
+  cases with that output, else from its configuration's cases with it, else
+  from all the run's cases, else from its configuration.
+  - In the cost tables, a run whose member-years write more than one kind of
+    output has a row for each below its own, with its member-years, cost,
+    throughput, core-hours and storage. The run's row is their sum. Restarts
+    are not split.
+  - A run with only one kind of output has one row, with a tag for its hf or
+    aerosol output.
+  - "Compute cost remaining" costs each run's years still to run by the output
+    they will write.
+- In Timings by experiment, a run whose cases write more than one kind of
+  output has a line for each, from the timing files of the cases that write
+  it, with a tag for its hf or aerosol output. Hovering over the name shows
+  which cases they are.
 - The output sizes give the storage estimate for each run in the Cost plan.
-- In Timings by experiment, a run whose cases write hf or aerosol output has
-  a tag for each, since that output slows a run down. Hovering over the run's
-  name shows which cases write which output, since the timings are a mean over them.
 - In the cost tables, a value measured from the run's own cases is in the usual
-  colour. A value taken from its configuration, or for storage from other runs
-  with the same output, is an estimate, and is shown in
+  colour. A value taken from its configuration, or from other runs with the
+  same output, is an estimate, and is shown in
   blue-grey italics in a blue-grey pill. "Where the estimates come from", closed
   until opened, lists for each configuration the runs whose timing files and output supply the estimate, and
   the runs that use it.
