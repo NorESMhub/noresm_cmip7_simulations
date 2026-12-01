@@ -1,0 +1,12 @@
+# The variables the tracker's Global means view plots. nird_progress.py reads each one's
+# global annual mean from every case's monthly CAM history files, <case>.cam.h0a.YYYY-MM.nc,
+# with each column weighted by its area, area(ncol). A variable added here is read for every
+# year of every case on the script's next run, and one removed here is dropped from the page.
+#
+#   name:  the variable's name in the history files; it must be on (time, ncol)
+#   label: what the page calls it
+#   units: its units, as the page shows them
+variables:
+  - name: TREFHT
+    label: Reference height temperature
+    units: K

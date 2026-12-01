@@ -91,7 +91,11 @@ from GitHub, and what is read from NIRD.
 
 ### Requirements
 
-- The scripts need Python 3.8 or later and only use the Python standard library.
+- The scripts need Python 3.8 or later and use the Python standard library,
+  except that `nird_progress.py` needs netCDF4 and yaml to read the global
+  means. Without either one it keeps the global means from the last run and
+  says so. On NIRD it is run with the Python of the cmip7-prep environment,
+  which has both.
 - The scripts are run on NIRD, in the repository's clone at
   `/projects/NS9560K/www/diagnostics/noresm/noresm_cmip7_simulations`.
 - The user running the scripts needs read access to
@@ -108,9 +112,10 @@ from GitHub, and what is read from NIRD.
 
 | File | What it does | When it is run |
 |---|---|---|
-| `nird_progress.py` | It reads the GitHub issues, the run scripts, the case directories on NIRD and the CMORization directories, and writes `progress.json`. It then downloads the spreadsheet and builds `index.html` from it with `build_scheduler.py`. A case's directory on NIRD that can't be read is left out of that case with a warning, and the script carries on. If GitHub or the spreadsheet can't be read, or the page can't be built, it updates neither file. | It is run on NIRD whenever the tracker is to be updated: after new output reaches NIRD, or after the spreadsheet changes. The current plan is to run this as a daily cron job on NIRD. |
+| `nird_progress.py` | It reads the GitHub issues, the run scripts, the case directories on NIRD and the CMORization directories, and writes `progress.json`. It then downloads the spreadsheet and builds `index.html` from it with `build_scheduler.py`. A case's directory on NIRD that can't be read is left out of that case with a warning, and the script carries on. If GitHub, the spreadsheet or `global_means.yaml` can't be read, or the page can't be built, it updates neither file. | It is run on NIRD whenever the tracker is to be updated: after new output reaches NIRD, or after the spreadsheet changes. The current plan is to run this as a daily cron job on NIRD. |
 | `build_scheduler.py` | It holds the cost table, and the code that builds `index.html` from the spreadsheet and `scheduler_template.html`. | It is not run on its own: `nird_progress.py` uses it to build the page. |
 | `scheduler_template.html` | It holds the web page's layout, text and JavaScript, and becomes `index.html`. Its JavaScript reads `progress.json` and fills in the tracker. | Its JavaScript runs in the browser each time the web page is opened. |
+| `global_means.yaml` | It lists the variables whose global annual means the page plots, each with its name in the CAM history files, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
 
 ### `build_scheduler.py`
 
@@ -156,7 +161,8 @@ changed by editing it there, and the code `nird_progress.py` uses to build
 `nird_progress.py` generates `progress.json`, and then the web page,
 `index.html`, in the same directory. On NIRD it is always run with no
 arguments, as follows. The paths on NIRD that it reads and writes are set at the
-top of the script.
+top of the script. It is run with the Python of the cmip7-prep environment,
+which has netCDF4 and yaml, after activating it.
 
 ```bash
 python3 -I workflow/nird_progress.py
@@ -454,6 +460,28 @@ run, the average mixes the old and new layouts, weighted by the years run with
 each. The page plots each job's cost and throughput, so a change of layout shows
 there.
 
+#### Global means
+
+The script reads the global annual mean of each variable listed in
+`global_means.yaml` for each case, starting with `TREFHT`, the reference height
+temperature. Each comes from CAM's monthly history files in
+`/nird/datalake/NS9560K/noresm3/cases/<case>/atm/hist`, named
+`<case>.cam.h0a.YYYY-MM.nc`, or `<case>.cam.h0.YYYY-MM.nc`.
+
+- Each file's global mean weights each column by its area, from the file's
+  `area(ncol)`. A variable must be on `(time, ncol)`; one that isn't, or isn't
+  in the files, is left out with a warning.
+- A year's mean weights each month by its days in the no-leap calendar.
+- A year is read only once all twelve of its files are on NIRD.
+- The case's means are recorded as `globalMeans`, `{name: [[year, mean],
+  ...]}`, to six significant figures. The variables, with their labels and
+  units, are recorded once as `globalMeans` at the top of `progress.json`.
+- A year recorded in the last `progress.json` is not read again, even with
+  `--remeasure-storage`, so only a case's new years are read on each run. The
+  first run reads every year of every case, which takes a while.
+- A year with a file that can't be read is left out with a warning, and is read
+  again on the next run.
+
 ### `scheduler_template.html`
 
 The JavaScript in the web page combines the runs in `index.html` with the cases
@@ -487,7 +515,8 @@ above the tables shows every run in the plan.
 - A case that continues an earlier case of the same member is shown underneath
   that case in the Issues column.
 - A switch above the tables shows the tracker by experiment, a row for each run
-  and member, or by case, a row for each case issue.
+  and member, by case, a row for each case issue, or as charts of the global
+  means.
 - The view by case has a section for each kind of experiment, found by the
   experiment's name. A section is shown only when it has cases to show.
   - piControl, for names with `piControl`
@@ -502,8 +531,8 @@ above the tables shows every run in the plan.
   - Other, for the rest
 
   Within a section, LM comes before MM, and the experiments are otherwise in
-  the sheet's order. Each section has its own colour, as in the meeting slides,
-  and its experiments are in two shades of it by turns.
+  the sheet's order. Each section has a pale tint of its own colour, as in the
+  meeting slides, and its experiments are in two shades of it by turns.
 - The view by case puts an experiment's cases together, member by member, in the
   order they continue each other. The experiment and the member are named on
   their first row only, and a line separates one member's cases from the next. Each row gives the member, the NorESM3 beta
@@ -513,7 +542,9 @@ above the tables shows every run in the plan.
     atmosphere-only one, and C-driven otherwise.
   - The output column has a tag for each extra output the case writes: `hf`
     for high-frequency output and `aerosol` for the AeroCom aerosol output. A
-    case with only the base output has none.
+    case with only the base output has a grey `base` tag, and a case with no
+    run script has none.
+  - Each section's colour is a pale tint, so the tags stand out.
   - A case covers the years from its start year to the year before the next
     case's start year. The last case covers the years up to the last full model
     year on NIRD. A member that is not completed has its planned last year in
@@ -524,6 +555,16 @@ above the tables shows every run in the plan.
     the ticked cases, completed or not, under their sections, and "Show all
     cases" goes back. The selection is kept while the page is open, not when it
     is opened again.
+- The global means view plots each member's global annual mean of one of the
+  variables in `global_means.yaml`, chosen from a list, by model year.
+  - It has a chart for each section of the view by case, with a line for each
+    member in its own colour.
+  - A member's line joins the years each of its cases covers, as in the view by
+    case, and breaks where a year is missing.
+  - Hovering over a chart gives each member's value at that year, and the case
+    it comes from.
+  - It shows every case, or only the cases ticked in the view by case when any
+    are ticked.
 - A cmip7prep chip shows the years cmip7-prep has fully CMORized for the case,
   e.g. `#002 1–50`. If no years are finished yet, it shows the years cmip7-prep
   has started on. Clicking the chip opens a panel with the case's output

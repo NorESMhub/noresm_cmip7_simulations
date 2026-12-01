@@ -630,7 +630,7 @@
   #simTables tr.sim-group th:not(.sim-group-name){ text-align: center; }
   #simTables tr.sim-group-off th{ color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 10%, transparent); }
   #simTables tr.sim-group-off th.sim-group-name{ border-left-color: var(--text-muted); }
-  /* The switch between the tracker's two views, by experiment and by case. */
+  /* The switch between the tracker's views: by experiment, by case and global means. */
   .view-switch{ display: inline-flex; margin: 0 0 12px; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
   .view-switch button{ padding: 4px 14px; font: inherit; font-size: 12.5px; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; }
   .view-switch button + button{ border-left: 1px solid var(--border-strong); }
@@ -652,13 +652,13 @@
   .case-controls .sim-toggle{ margin-left: 16px; }
   .case-controls .sim-toggle + .sim-toggle{ margin-left: 24px; }
   p.case-controls{ margin-bottom: 10px; }
-  /* Each section in its colour: the heading bar, a band down the left, and its experiments
-     in two shades by turns. */
-  #simTables table.case-table tr.sim-group th{ color: var(--text-primary); background: color-mix(in srgb, var(--sec) 26%, transparent); }
-  #simTables table.case-table tr.sim-group th.sim-group-name{ border-left: 6px solid var(--sec); }
-  #simTables table.case-table td:first-child{ border-left: 6px solid var(--sec); }
-  #simTables table.case-table tr.sec-a > td{ background: color-mix(in srgb, var(--sec) 16%, transparent); }
-  #simTables table.case-table tr.sec-b > td{ background: color-mix(in srgb, var(--sec) 7%, transparent); }
+  /* Each section in a pale tint of its colour: the heading bar, a band down the left, and its
+     experiments in two shades by turns. */
+  #simTables table.case-table tr.sim-group th{ color: var(--text-primary); background: color-mix(in srgb, var(--sec) 10%, transparent); }
+  #simTables table.case-table tr.sim-group th.sim-group-name{ border-left: 4px solid color-mix(in srgb, var(--sec) 45%, transparent); }
+  #simTables table.case-table td:first-child{ border-left: 4px solid color-mix(in srgb, var(--sec) 45%, transparent); }
+  #simTables table.case-table tr.sec-a > td{ background: color-mix(in srgb, var(--sec) 5%, transparent); }
+  #simTables table.case-table tr.sec-b > td{ background: color-mix(in srgb, var(--sec) 2%, transparent); }
   #simTables table.case-table tr:not(:last-child) > td.case-exp,
   #simTables table.case-table tr:not(:last-child) > td.case-member{ border-bottom: none; }
   #simTables table.case-table td.case-name{ font-family: "JetBrains Mono", monospace; font-size: 12px; }
@@ -668,7 +668,20 @@
   .output-tag{ display: inline-block; margin-right: 4px; padding: 0 6px; border: 1px solid currentColor; border-radius: 8px; background: color-mix(in srgb, currentColor 16%, transparent); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
   .output-hf{ color: var(--sec-historical); }
   .output-aerosol{ color: var(--sec-1pct); }
-  .output-base{ color: var(--text-muted); font-size: 12px; }
+  .output-plain{ color: var(--text-secondary); }
+  /* The global means view: a chart for each section, under a bar in a pale tint of
+     the section's colour. */
+  .temp-section{ margin: 0 0 22px; }
+  .means-pick{ margin-right: 6px; font: inherit; font-size: 12.5px; }
+  .temp-section h3{ margin: 0 0 6px; padding: 6px 10px; font-size: 13px; font-weight: 700; border-left: 4px solid color-mix(in srgb, var(--sec) 45%, transparent); background: color-mix(in srgb, var(--sec) 10%, transparent); }
+  .temp-chart{ position: relative; }
+  .temp-chart svg{ display: block; width: 100%; height: auto; overflow: visible; }
+  .temp-chart .grid{ stroke: var(--border); stroke-width: 1; }
+  .temp-chart .axis-label{ fill: var(--text-muted); font-size: 11px; }
+  .temp-line{ fill: none; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+  .temp-guide{ stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; }
+  .temp-legend{ display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 4px 0 0 52px; font-size: 12px; color: var(--text-secondary); }
+  .temp-swatch{ display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: 3px; border-radius: 2px; }
   tr.timing-part td{ border-top: none; }
   tr.timing-part td.col-name{ padding-left: 28px; }
   #simTables tr.row-disabled{ opacity: 0.5; }
@@ -700,7 +713,7 @@
     <p class="progress-status" id="trackerSource">The simulation tracker is updated by running <code>workflow/nird_progress.py</code> in the <a href="https://github.com/NorESMhub/noresm_cmip7_simulations" target="_blank" rel="noopener">noresm_cmip7_simulations</a> repository.</p>
       <details class="wf-more" id="progressCommand">
         <summary>Run <code>nird_progress.py</code></summary>
-        <p class="editor-caption">To update the tables, run it from the clone on NIRD:</p>
+        <p class="editor-caption">To update the tables, run it from the clone on NIRD, with the cmip7-prep environment active so that its Python has netCDF4 and yaml to read the global means:</p>
         <pre class="wf-pre">cd /projects/NS9560K/www/diagnostics/noresm/noresm_cmip7_simulations
   git pull
   python3 -I workflow/nird_progress.py</pre>
@@ -1385,6 +1398,8 @@
         + STORAGE_KINDS.map(k => storageCell(it, k)).join("") + "</tr>"
         + it.parts.map((p, j) => partRowHtml(it, p, band + (j === it.parts.length - 1 ? " ct-part-last" : ""))).join("");
     }
+    // The base output's tag, for the rows by output. A run with only the base output has no tag.
+    const BASE_TAG = `<span class="output-tag output-plain">base</span>`;
     // The tags for an output key, or nothing for the base output.
     const outputTags = key => key === "base" || key === "unknown" ? ""
       : " " + OUTPUT_SETS.filter(s => key.split(" + ").includes(s)).map(s => `<span class="output-tag output-${s}">${s}</span>`).join("");
@@ -1402,7 +1417,7 @@
         const title = `${q.rate.rate.toFixed(2)} GiB per simulated year, ${q.rate.own ? "measured from" : "estimated from"} ${q.rate.from}`;
         return `<td class="n${q.rate.own ? "" : " ct-est"}" title="${esc(title)}">${q.rate.own ? fmtTB(v) : `<span class="est-val">${fmtTB(v)}</span>`}</td>`;
       }).join("");
-      const label = p.key === "base" ? "base output" : p.key === "unknown" ? "output not known" : "";
+      const label = p.key === "base" ? BASE_TAG : p.key === "unknown" ? "output not known" : "";
       return `<tr class="ct-part${band}"><td class="ct-name" title="${esc(p.what.join("; "))}">↳ ${label}${outputTags(p.key)}</td>`
         + `<td></td><td></td><td class="n">${fmtN(p.years)}</td>`
         + timed(fmtN(p.t.cost)) + timed(p.t.sypd.toFixed(0)) + timed(fmtM(p.core)) + "<td></td>"
@@ -1976,7 +1991,7 @@
           name.textContent = k === 0 ? r.name : split ? "↳" : "";
           if (split && key === "base"){
             const base = document.createElement("span");
-            base.className = "output-base"; base.textContent = "base output";
+            base.className = "output-tag output-plain"; base.textContent = "base";
             name.append(" ", base);
           }
           if (key && key !== "base") key.split(" + ").forEach(s => {
@@ -2171,6 +2186,7 @@
     simTables.innerHTML = "";
     simTables.appendChild(viewSwitch());
     if (simView === "case"){ renderCaseView(); return; }
+    if (simView === "means"){ renderGlobalMeansView(); return; }
     // Each group's runs, each run as the member rows that are shown.
     const groups = simDisplayGroups()
       .map(g => ({ ...g, runs: g.rows.map(r => memberViews(r).filter(simShown)).filter(vs => vs.length) }))
@@ -2255,7 +2271,7 @@
     const bar = document.createElement("div");
     bar.className = "view-switch";
     bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "How the tracker is shown");
-    [["experiment", "By experiment"], ["case", "By case"]].forEach(([key, label]) => {
+    [["experiment", "By experiment"], ["case", "By case"], ["means", "Global means"]].forEach(([key, label]) => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = label;
       b.setAttribute("aria-pressed", String(simView === key));
@@ -2441,6 +2457,12 @@
           tdCase.appendChild(link);
           cell(caseSetup(row));
           const tdOutput = cell("", "case-output");
+          // "base" when the run script names no extra output; blank when there is no run script.
+          if (Array.isArray(c.extraOutput) && !c.extraOutput.length){
+            const base = document.createElement("span");
+            base.className = "output-tag output-plain"; base.textContent = "base";
+            tdOutput.appendChild(base);
+          }
           (c.extraOutput || []).forEach(name => {
             const tag = document.createElement("span");
             tag.className = `output-tag output-${name}`; tag.textContent = name;
@@ -2458,6 +2480,152 @@
         }));
       });
     });
+  }
+
+  // The global annual mean of one variable from global_means.yaml for each member: a chart for
+  // each section of the view by case, with a line for each member, made of its cases' years.
+  // Only the cases ticked in the view by case are shown, or every case when none is ticked.
+  let globalMeanName = null;
+  function renderGlobalMeansView(){
+    const variables = (progressData && progressData.globalMeans) || [];
+    const hint = document.createElement("p"); hint.className = "sim-index-hint case-controls";
+    simTables.appendChild(hint);
+    if (!variables.length){
+      hint.textContent = "No global means yet. nird_progress.py reads those listed in workflow/global_means.yaml when netCDF4 and yaml are installed.";
+      return;
+    }
+    const v = variables.find(x => x.name === globalMeanName) || variables[0];
+    globalMeanName = v.name;
+    const pick = document.createElement("select");
+    pick.className = "means-pick"; pick.setAttribute("aria-label", "Variable");
+    variables.forEach(x => pick.add(new Option(`${x.label} (${x.name})`, x.name, false, x.name === v.name)));
+    pick.onchange = () => { globalMeanName = pick.value; renderSimTable(); };
+    hint.append(pick, ` The global annual mean of ${v.name}, with each column weighted by its area, from each case's monthly CAM history files. `
+      + (selectedCases.size
+        ? `Showing the ${selectedCases.size} case${selectedCases.size === 1 ? "" : "s"} ticked in the view by case.`
+        : "Showing every case. Tick cases in the view by case to show only those."));
+    if (selectedCases.size){
+      const clear = document.createElement("button");
+      clear.type = "button"; clear.className = "btn btn-ghost sim-toggle";
+      clear.textContent = "Clear the selection";
+      clear.onclick = () => { selectedCases.clear(); onlySelected = false; renderSimTable(); };
+      hint.appendChild(clear);
+    }
+    // Each member's line: the years each of its cases covers, from the case's global means.
+    const RES_RANK = { LM: 0, MM: 1 };
+    const series = sims.map((row, i) => ({ row, i }))
+      .sort((a, b) => (RES_RANK[a.row.resolution] ?? 9) - (RES_RANK[b.row.resolution] ?? 9) || a.i - b.i)
+      .flatMap(({ row }) => {
+        const run = autoRun(row);
+        return (run ? run.members : []).map(m => {
+          const points = [];
+          m.byCase.filter(bc => !selectedCases.size || selectedCases.has(bc.issue)).forEach(bc => {
+            const c = (row.cases || []).find(x => x.issue === bc.issue) || {};
+            const to = Number.isFinite(bc.shownTo) ? bc.shownTo : Infinity;
+            ((c.globalMeans || {})[v.name] || []).forEach(([y, t]) => { if (y >= bc.from && y <= to) points.push({ y, t, issue: bc.issue }); });
+          });
+          points.sort((a, b) => a.y - b.y);
+          return { row, label: `${row.experiment} ${resolutionOf(row) || ""} ${m.variant}`.replace(/\s+/g, " "), points };
+        }).filter(s => s.points.length);
+      });
+    const groups = CASE_SECTIONS.map(s => ({ section: s, series: series.filter(x => caseSection(x.row.experiment) === s) }))
+      .filter(g => g.series.length);
+    if (!groups.length){
+      const none = document.createElement("p"); none.className = "sim-index-hint";
+      none.textContent = selectedCases.size
+        ? `None of the ticked cases has a full year of ${v.name} read yet.`
+        : `No case has a full year of ${v.name} read yet.`;
+      simTables.appendChild(none);
+      return;
+    }
+    groups.forEach(g => simTables.appendChild(globalMeanChart(g.section, g.series, v)));
+  }
+
+  // A value to five significant figures, e.g. 287.11 or 3.2199e-8.
+  const fmtSig = t => String(Number(Number(t).toPrecision(5)));
+
+  // One section's chart of one variable: model year across, the variable up, a line for each
+  // member in its own colour, broken where a year is missing, and a tooltip giving each
+  // member's value at a year.
+  function globalMeanChart(section, series, variable){
+    const esc = s => String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+    const wrap = document.createElement("section");
+    wrap.className = "temp-section";
+    wrap.style.setProperty("--sec", `var(--sec-${section.color})`);
+    const h3 = document.createElement("h3");
+    h3.textContent = `${section.label} · ${series.length} member${series.length === 1 ? "" : "s"}`;
+    wrap.appendChild(h3);
+    const box = document.createElement("div"); box.className = "temp-chart";
+    wrap.appendChild(box);
+    simTables.appendChild(wrap);
+    const all = series.flatMap(s => s.points);
+    const y0 = Math.min(...all.map(p => p.y)), y1 = Math.max(...all.map(p => p.y));
+    let lo = Math.min(...all.map(p => p.t)), hi = Math.max(...all.map(p => p.t));
+    const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.01 || 0.5;
+    lo -= pad; hi += pad;
+    const width = Math.max(box.clientWidth || 720, 320), height = 240;
+    const left = 52, right = 16, top = 10, bottom = 26;
+    const x = yr => y1 === y0 ? left + (width - left - right) / 2 : left + (yr - y0) / (y1 - y0) * (width - left - right);
+    const y = t => top + (hi - t) / (hi - lo) * (height - top - bottom);
+    const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Global annual mean ${variable.name} of the ${section.label} members` });
+    const niceStep = raw => { const mag = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => raw <= s); };
+    const tStep = niceStep((hi - lo) / 4);
+    for (let v = Math.ceil(lo / tStep) * tStep; v <= hi; v += tStep){
+      svg.appendChild(svgEl("line", { x1: left, x2: width - right, y1: y(v), y2: y(v), class: "grid" }));
+      const lab = svgEl("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end", class: "axis-label" });
+      lab.textContent = fmtSig(Math.round(v / tStep) * tStep);
+      svg.appendChild(lab);
+    }
+    const unit = svgEl("text", { x: left - 6, y: top - 1, "text-anchor": "end", class: "axis-label" });
+    unit.textContent = variable.units;
+    svg.appendChild(unit);
+    if (y1 > y0){
+      const yStep = niceStep((y1 - y0) / 6);
+      for (let v = Math.ceil(y0 / yStep) * yStep; v <= y1; v += yStep){
+        const lab = svgEl("text", { x: x(v), y: height - 8, "text-anchor": "middle", class: "axis-label" });
+        lab.textContent = String(v);
+        svg.appendChild(lab);
+      }
+    } else {
+      const lab = svgEl("text", { x: x(y0), y: height - 8, "text-anchor": "middle", class: "axis-label" });
+      lab.textContent = String(y0);
+      svg.appendChild(lab);
+    }
+    const color = k => `var(--series-${k % 8 + 1})`;
+    series.forEach((s, k) => {
+      const d = s.points.map((p, j) => `${j && p.y === s.points[j - 1].y + 1 ? "L" : "M"}${x(p.y).toFixed(1)} ${y(p.t).toFixed(1)}`).join("");
+      svg.appendChild(svgEl("path", { d, class: "temp-line", stroke: color(k) }));
+      // A year on its own, with no year next to it, would not show as a line.
+      s.points.filter((p, j) => s.points[j - 1]?.y !== p.y - 1 && s.points[j + 1]?.y !== p.y + 1)
+        .forEach(p => svg.appendChild(svgEl("circle", { cx: x(p.y), cy: y(p.t), r: 2.5, fill: color(k) })));
+    });
+    const guide = svgEl("line", { y1: top, y2: height - bottom, class: "temp-guide", visibility: "hidden" });
+    svg.appendChild(guide);
+    box.appendChild(svg);
+    const tip = document.createElement("div");
+    tip.className = "exp-timing-tip"; tip.hidden = true;
+    box.appendChild(tip);
+    svg.addEventListener("mousemove", e => {
+      const rect = svg.getBoundingClientRect(), scale = rect.width / width;
+      const yr = Math.round(y0 + ((e.clientX - rect.left) / scale - left) / (width - left - right) * (y1 - y0 || 1));
+      const rows = series.map((s, k) => ({ s, k, p: s.points.find(p => p.y === yr) })).filter(r => r.p);
+      if (!rows.length){ tip.hidden = true; guide.setAttribute("visibility", "hidden"); return; }
+      guide.setAttribute("x1", x(yr)); guide.setAttribute("x2", x(yr)); guide.setAttribute("visibility", "visible");
+      tip.innerHTML = `<b>Year ${yr}</b>` + rows.map(r => `<br><span class="temp-swatch" style="background:${color(r.k)}"></span>${esc(r.s.label)}: ${fmtSig(r.p.t)} ${esc(variable.units)} <span class="ct-muted">#${String(r.p.issue).padStart(3, "0")}</span>`).join("");
+      tip.hidden = false;
+      const px = x(yr) * scale;
+      tip.style.left = (px > rect.width / 2 ? px - tip.offsetWidth - 12 : px + 12) + "px";
+      tip.style.top = "8px";
+    });
+    svg.addEventListener("mouseleave", () => { tip.hidden = true; guide.setAttribute("visibility", "hidden"); });
+    const legend = document.createElement("div"); legend.className = "temp-legend";
+    series.forEach((s, k) => {
+      const item = document.createElement("span");
+      item.innerHTML = `<span class="temp-swatch" style="background:${color(k)}"></span>${esc(s.label)}`;
+      legend.appendChild(item);
+    });
+    wrap.appendChild(legend);
+    return wrap;
   }
 
   // A run with more than one member gets a row for each, named by its variant, from

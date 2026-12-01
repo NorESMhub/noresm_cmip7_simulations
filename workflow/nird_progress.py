@@ -26,6 +26,21 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_scheduler  # noqa: E402
 
+# netCDF4 reads the CAM history files for the global means, and yaml reads the list of
+# variables to plot, GLOBAL_MEANS. They are the only packages outside the standard library,
+# and without either one the global means from the last run are kept.
+try:
+    import netCDF4
+except ImportError:
+    netCDF4 = None
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
+# The variables whose global annual means the page plots, next to this script.
+GLOBAL_MEANS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "global_means.yaml")
+
 REPO = "NorESMhub/noresm_cmip7_simulations"
 
 # The NorESM3 CMIP7 experiments spreadsheet and its DECK_FASTTRACK tab, which the page's runs
@@ -52,6 +67,14 @@ CASE_DIR = "/nird/datalake/NS9560K/noresm3/cases/{case}"
 # A case's model date comes from the dated files that fit HIST_PATTERN in HIST_DIR.
 HIST_DIR = CASE_DIR + "/atm/hist"
 HIST_PATTERN = "*.cam.i.*.nc"
+
+# CAM's monthly mean history files, also in HIST_DIR: <case>.cam.h0a.YYYY-MM.nc, or
+# <case>.cam.h0.YYYY-MM.nc. The date is the month the file averages.
+MONTHLY_FILE = re.compile(r"\.cam\.h0a?\.(\d{4})-(\d{2})\.nc$")
+
+# The days in each month of the model's no-leap calendar, which weight each month in its
+# year's mean.
+MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
 # Each tool's CMORized output: cmip7-prep's for each case, and cmor4cmip7's for each
 # simulation, shared by all its cases.
@@ -941,13 +964,84 @@ def case_timing(directory):
     return timing, jobs[-1].get("machine", "unknown").lower()
 
 
+def read_global_means(path):
+    """[{name, label, units}]: the variables listed in global_means.yaml. Raises Failed if the
+    file can't be read or a variable has no name."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            listed = (yaml.safe_load(f) or {}).get("variables") or []
+    except (OSError, yaml.YAMLError, AttributeError) as e:
+        raise Failed(f"{path} could not be read: {e}") from e
+    variables = []
+    for v in listed:
+        if not isinstance(v, dict) or not re.fullmatch(r"\w+", str(v.get("name", ""))):
+            raise Failed(f"{path}: each variable needs a name, as in \"- name: TREFHT\": {v!r}")
+        variables.append({"name": str(v["name"]), "label": str(v.get("label") or v["name"]),
+                          "units": str(v.get("units") or "")})
+    return variables
+
+
+def monthly_global_means(path, names):
+    """{name: global mean} in one monthly CAM history file, each column weighted by its area,
+    from the file's area(ncol). A file with more than one time is averaged over them. A name
+    that is not in the file, or not on (time, ncol), is left out."""
+    with netCDF4.Dataset(path) as nc:
+        area = nc.variables["area"][:]
+        means = {}
+        for name in names:
+            var = nc.variables.get(name)
+            if var is None or var.dimensions[-1:] != ("ncol",) or len(var.dimensions) != 2:
+                continue
+            column = var[:].reshape(-1, area.size).mean(axis=0)
+            means[name] = float((column * area).sum() / area.sum())
+    return means
+
+
+def annual_global_means(directory, names, kept, warn):
+    """{name: [[year, mean], ...]}: each variable's global annual mean for each year that has
+    all twelve monthly history files, each month weighted by its days. A year in kept,
+    {name: {year: mean}} from the last run, is not read again. A year with a file that can't
+    be read is left out, and so is a variable the files don't have; warn(message) is called
+    for each.
+
+    directory: the case's atm/hist directory."""
+    months = {}
+    for name in os.listdir(directory):
+        if m := MONTHLY_FILE.search(name):
+            months.setdefault(int(m.group(1)), {})[int(m.group(2))] = name
+    means = {n: dict(kept.get(n, {})) for n in names}
+    absent = set()
+    for year, files in sorted(months.items()):
+        needed = [n for n in names if year not in means[n] and n not in absent]
+        if not needed or set(files) != set(range(1, 13)):
+            continue
+        totals = {n: [] for n in needed}
+        try:
+            for month, name in files.items():
+                for n, mean in monthly_global_means(os.path.join(directory, name), needed).items():
+                    totals[n].append(MONTH_DAYS[month - 1] * mean)
+        except (OSError, RuntimeError, KeyError, ValueError, IndexError) as e:
+            warn(f"year {year}'s monthly history files could not be read: {e}")
+            continue
+        for n, parts in totals.items():
+            if len(parts) == 12:
+                # Six significant digits, so a small quantity such as a flux keeps its value.
+                means[n][year] = float(f"{sum(parts) / sum(MONTH_DAYS):.6g}")
+            else:
+                absent.add(n)
+    if absent:
+        warn(", ".join(sorted(absent)) + (" is" if len(absent) == 1 else " are")
+             + " not on (time, ncol) in its monthly history files, so left out")
+    return {n: [[y, means[n][y]] for y in sorted(means[n])] for n in names if means[n]}
+
+
 def main():
     """Reads the case issues and the CMORization issues on GitHub, the run scripts on the
     CMIP7_Runscripts branch, the case directories on NIRD and the spreadsheet, and writes
     progress.json and the page. A case's directory on NIRD that can't be read is left out of
     that case with a warning, and the run carries on. Raises Failed, and leaves both files as
-    they were, if GitHub or the spreadsheet can't be read, the page can't be built, or the
-    files can't be written. Only a failure to write them comes after the validation reports
+    they were, if GitHub, the spreadsheet or global_means.yaml can't be read, the page can't
+    be built, or the files can't be written. Only a failure to write them comes after the validation reports
     have been copied.
 
     On NIRD the script is run with no arguments. Its two arguments are for testing a change
@@ -962,18 +1056,37 @@ def main():
     args = parser.parse_args()
 
     # Each case's output as the last run measured it, kept where it covers enough years, and
-    # when that run was.
+    # when that run was. Also the variables the last run plotted, and each case's global
+    # annual means as it read them, {name: {year: mean}}, which are kept even when the storage
+    # is measured again. Both are by issue and case, so a case whose name has changed is read
+    # again.
     earlier = {}
     earlier_time = None
-    if not args.remeasure_storage:
-        try:
-            with open(args.out, encoding="utf-8") as f:
-                # By issue and case, so a case whose name has changed is measured again.
-                earlier = {(c["issue"], c.get("case")): settled_storage(c.get("storage"))
-                           for c in json.load(f)["cases"]}
+    earlier_variables = []
+    earlier_means = {}
+    try:
+        with open(args.out, encoding="utf-8") as f:
+            last = json.load(f)
+        earlier_variables = last.get("globalMeans") or []
+        earlier_means = {(c["issue"], c.get("case")): {n: dict((y, v) for y, v in series)
+                                                       for n, series in (c.get("globalMeans") or {}).items()}
+                         for c in last["cases"]}
+        if not args.remeasure_storage:
+            earlier = {(c["issue"], c.get("case")): settled_storage(c.get("storage")) for c in last["cases"]}
             earlier_time = os.path.getmtime(args.out)
-        except (OSError, ValueError, KeyError, TypeError):
-            earlier = {}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        earlier, earlier_time, earlier_variables, earlier_means = {}, None, [], {}
+    # The variables whose global means are plotted, from global_means.yaml. Without netCDF4 or
+    # yaml, the variables and means from the last run are kept.
+    read_means = netCDF4 is not None and yaml is not None
+    if read_means:
+        variables = read_global_means(GLOBAL_MEANS)
+    else:
+        missing = " and ".join(p for p, m in (("netCDF4", netCDF4), ("yaml", yaml)) if m is None)
+        print(f"warning: {missing} can't be imported, so the global means are not read; "
+              "those from the last run are kept")
+        variables = earlier_variables
+    names = [v["name"] for v in variables]
 
     try:
         issues = fetch_issues(REPO)
@@ -1181,6 +1294,18 @@ def main():
                     case["timing"], case["machine"] = timing, machine
             except OSError as e:
                 unreadable(f"its timing files in {timing_dir}", e)
+        # The global annual means, from the monthly history files. Where they can't be read,
+        # the years the last run read are kept.
+        kept_means = earlier_means.get((num, name), {})
+        means = {n: [[y, v] for y, v in sorted(kept_means[n].items())] for n in names if kept_means.get(n)}
+        if read_means and names and found_dates:
+            try:
+                means = annual_global_means(HIST_DIR.format(case=name), names, kept_means,
+                                            lambda message: print(f"warning: #{num} {name}: {message}"))
+            except OSError as e:
+                unreadable("its monthly history files", e)
+        if means:
+            case["globalMeans"] = means
         cases.append(case)
         # The line printed for each case gives its latest model date and its start date.
         if "modelDate" in case:
@@ -1194,7 +1319,7 @@ def main():
 
     # When the progress was written, in NIRD's local time with its time zone, e.g. CET.
     now = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
-    data = {"updated": now, "repo": REPO, "cases": cases, "skipped": skipped}
+    data = {"updated": now, "repo": REPO, "cases": cases, "skipped": skipped, "globalMeans": variables}
     # The page, index.html next to progress.json, built from the spreadsheet, the plan and the
     # template; it reads progress.json when it is opened. It is built before anything is
     # written, so that if it can't be built neither file is updated.
