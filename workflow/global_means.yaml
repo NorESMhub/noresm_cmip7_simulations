@@ -3,7 +3,8 @@
 # with each column weighted by its area, area(ncol). A variable added here is read for every
 # year of every case on the script's next run, and one removed here is dropped from the page.
 #
-#   name:  the variable's name in the history files; it must be on (time, ncol)
+#   name:  the variable's name in the history files, on (time, ncol), or a sum or difference
+#          of such variables, such as FSNT-FLNT
 #   label: what the page calls it
 #   units: its units, as the page shows them
 variables:
@@ -13,3 +14,33 @@ variables:
   - name: PRECT
     label: Total precipitation rate
     units: m/s
+  - name: QREFHT
+    label: Reference height humidity
+    units: kg/kg
+  - name: LHFLX
+    label: Surface latent heat flux
+    units: W/m2
+  - name: FSNT-FLNT
+    label: Net top-of-model radiation
+    units: W/m2
+  - name: SWCF
+    label: Shortwave cloud forcing
+    units: W/m2
+  - name: LWCF
+    label: Longwave cloud forcing
+    units: W/m2
+  - name: CLDTOT
+    label: Total cloud fraction
+    units: fraction
+  - name: U10
+    label: 10 m wind speed
+    units: m/s
+  - name: emis_DUST
+    label: Dust emission
+    units: kg/m2/s
+  - name: emis_SALT
+    label: Sea salt emission
+    units: kg/m2/s
+  - name: ICEFRAC
+    label: Sea-ice fraction
+    units: fraction

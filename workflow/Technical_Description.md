@@ -115,7 +115,7 @@ from GitHub, and what is read from NIRD.
 | `nird_progress.py` | It reads the GitHub issues and the run scripts, downloads the spreadsheet and builds `index.html` from it with `build_scheduler.py`. It then reads the case directories on NIRD and the CMORization directories, and writes `progress.json`. A case's directory on NIRD that can't be read is left out of that case with a warning, and the script carries on. If GitHub, the spreadsheet or `global_means.yaml` can't be read, or the page can't be built, it updates neither file. | It is run on NIRD whenever the tracker is to be updated: after new output reaches NIRD, or after the spreadsheet changes. The current plan is to run this as a daily cron job on NIRD. |
 | `build_scheduler.py` | It holds the cost table, and the code that builds `index.html` from the spreadsheet and `scheduler_template.html`. | It is not run on its own: `nird_progress.py` uses it to build the page. |
 | `scheduler_template.html` | It holds the web page's layout, text and JavaScript, and becomes `index.html`. Its JavaScript reads `progress.json` and fills in the tracker. | Its JavaScript runs in the browser each time the web page is opened. |
-| `global_means.yaml` | It lists the variables whose global annual means the page plots, each with its name in the CAM history files, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
+| `global_means.yaml` | It lists the variables whose global annual means the page plots, each with its name in the CAM history files (or a sum or difference of them, such as `FSNT-FLNT`), a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
 
 ### `build_scheduler.py`
 
@@ -472,6 +472,12 @@ temperature. Each comes from CAM's monthly history files in
 - Each file's global mean weights each column by its area, from the file's
   `area(ncol)`. A variable must be on `(time, ncol)`; one that isn't, or isn't
   in the files, is left out with a warning.
+- A name can be a sum or difference of variables, such as `FSNT-FLNT`, the net
+  radiation at the top of the model. Its global mean is the sum of its terms'
+  global means, which equals the global mean of the formula because the mean is
+  linear.
+- A file is opened once for all the variables a year still needs, so adding
+  several variables at once costs about as much as adding one.
 - A year's mean weights each month by its days in the no-leap calendar.
 - A year is read only once all twelve of its files are on NIRD.
 - The case's means are recorded as `globalMeans`, `{name: [[year, mean],

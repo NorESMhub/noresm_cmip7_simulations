@@ -81,6 +81,10 @@ MONTHLY_FILE = re.compile(r"\.cam\.h0a?\.(\d{4})-(\d{2})\.nc$")
 # year's mean.
 MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
+# A name in global_means.yaml: a history variable, or a sum or difference of them such as
+# FSNT-FLNT.
+FORMULA = re.compile(r"\w+(?:[+-]\w+)*")
+
 # Each tool's CMORized output: cmip7-prep's for each case, and cmor4cmip7's for each
 # simulation, shared by all its cases.
 CMIP7PREP_DIR = "/nird/datapeak/NS9560K/noresm3/cmip7prep/{case}"
@@ -979,8 +983,9 @@ def read_global_means(path):
         raise Failed(f"{path} could not be read: {e}") from e
     variables = []
     for v in listed:
-        if not isinstance(v, dict) or not re.fullmatch(r"\w+", str(v.get("name", ""))):
-            raise Failed(f"{path}: each variable needs a name, as in \"- name: TREFHT\": {v!r}")
+        if not isinstance(v, dict) or not FORMULA.fullmatch(str(v.get("name", ""))):
+            raise Failed(f"{path}: each variable needs a name, a history variable or a sum or "
+                         f"difference of them, as in \"- name: TREFHT\" or \"- name: FSNT-FLNT\": {v!r}")
         variables.append({"name": str(v["name"]), "label": str(v.get("label") or v["name"]),
                           "units": str(v.get("units") or "")})
     return variables
@@ -1005,19 +1010,36 @@ def save_global_means(path, variables, saved, gid):
         raise
 
 
+def formula_terms(name):
+    """[(sign, variable)]: the history variables a name adds or subtracts, e.g. "FSNT-FLNT"
+    gives [(1, "FSNT"), (-1, "FLNT")]."""
+    return [(-1 if sign == "-" else 1, var) for sign, var in re.findall(r"([+-]?)(\w+)", name)]
+
+
 def monthly_global_means(path, names):
     """{name: global mean} in one monthly CAM history file, each column weighted by its area,
     from the file's area(ncol). A file with more than one time is averaged over them. A name
-    that is not in the file, or not on (time, ncol), is left out."""
+    such as FSNT-FLNT is the sum of its terms' global means, since the mean is linear. A name
+    with a term that is not in the file, or not on (time, ncol), is left out."""
     with netCDF4.Dataset(path) as nc:
         area = nc.variables["area"][:]
+        term_means = {}
+
+        def term_mean(term):
+            if term not in term_means:
+                var = nc.variables.get(term)
+                if var is None or var.dimensions[-1:] != ("ncol",) or len(var.dimensions) != 2:
+                    term_means[term] = None
+                else:
+                    column = var[:].reshape(-1, area.size).mean(axis=0)
+                    term_means[term] = float((column * area).sum() / area.sum())
+            return term_means[term]
+
         means = {}
         for name in names:
-            var = nc.variables.get(name)
-            if var is None or var.dimensions[-1:] != ("ncol",) or len(var.dimensions) != 2:
-                continue
-            column = var[:].reshape(-1, area.size).mean(axis=0)
-            means[name] = float((column * area).sum() / area.sum())
+            parts = [(sign, term_mean(term)) for sign, term in formula_terms(name)]
+            if all(mean is not None for _, mean in parts):
+                means[name] = sum(sign * mean for sign, mean in parts)
     return means
 
 
