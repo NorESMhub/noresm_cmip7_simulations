@@ -15,8 +15,8 @@ noresm_ver="noresm3_0_beta32"
 # case settings
 resolution="ne16pg3_tn14_ais8gris4"
 compset="NScen7mEsmGhgGaxg"
-issue_id="036"
 member_id="r1i1p1f1"
+issue_id="036"
 #
 # usermods: select a valid option from cime_config/usermods_dirs/<usermods>
 usermods="cmip7_historyhfaerocomGhgESM"
@@ -153,7 +153,7 @@ else
 fi
 noresm_ver_label="${noresm_ver##*_}"
 #casename="${compset}.LM.nor30b27.${USER}.$(date +"%Y%m%d")"
-casename="${compset}.${res_str}.${noresm_ver_label}.${issue_id}.${member_id}.$(date +"%Y%m%d")"
+casename="${compset}.${res_str}.${noresm_ver_label}.${member_id}.${issue_id}.$(date +"%Y%m%d")"
 casepath="${casesdir}/${casename}"
 
 if [[ -d "${casepath}" ]]; then
