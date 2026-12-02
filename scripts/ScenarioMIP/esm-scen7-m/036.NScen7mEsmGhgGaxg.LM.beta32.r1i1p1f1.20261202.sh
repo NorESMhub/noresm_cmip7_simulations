@@ -29,15 +29,20 @@ start_time="2022-01-01"
 refcase="nHistEsmGHGGaxg.LM.nor30b28.008.20261029"
 ref_time="2022-01-01"
 #
+#--- machine-specific settings (default should be OK) ---
+#
+ovrwrt=""             # true if you want to overwrite . Not added at the moment...
+startdir=$(pwd)
+execscr=$0
+project='nn9560k'
+compiler='intel'
+run_unsupported='no'  # set to "yes" if running untested compset
+reserved_nodes='no'   # set to "yes" if the case is prioritized for running on reserved nodes
+#
 #--- end: case specific settings ---
 
 
 # Machine-specific things
-ovrwrt=""  # true if you want to overwrite . Not added at the moment...
-startdir=$(pwd)
-execscr=$0
-project='nn9560k'
-
 # Check for project:
 if ! groups | grep -q "${project}"; then
     echo "You are not a member of ${project}, specify another one, check with cost or dusage commands"
@@ -157,9 +162,24 @@ if [[ -d "${casepath}" ]]; then
 fi
 
 cd "${srcs}/${noresm_ver}/cime/scripts"
-./create_newcase --case "${casepath}" --compset "${compset}" --res "${resolution}" \
-    --project "${project}" --machine "${machine}" --compiler intel --run-unsupported  --pecount X1 \
-    --user-mods-dir "${noresm_dir}/cime_config/usermods_dirs/${usermods}" # --queue cmip7 #  Uncomment for cmip7 reservation.
+echo "=== Creating new case ==="
+cn_args=" --case ${casepath} --compset ${compset} --res ${resolution}"
+cn_args="${cn_args} --project ${project}"
+cn_args="${cn_args} --machine ${machine}"
+cn_args="${cn_args} --compiler ${compiler}"
+if [[ "${machine}" == "betzy" ]]; then
+    cn_args="${cn_args} --pecount X1"
+fi
+if [[ "${run_unsupported}" == "yes" ]]; then
+    cn_args="${cn_args} --run-unsupported"
+fi
+if [[ "${usermods}" != "" ]]; then
+    cn_args="${cn_args} --user-mods-dir ${noresm_dir}/cime_config/usermods_dirs/${usermods}"
+fi
+if [[ "${reserved_nodes}" == "yes" ]]; then
+    cn_args="${cn_args} --queue cmip7"
+fi
+./create_newcase ${cn_args}
 
 cd "${casepath}"
 ./xmlchange RUN_TYPE="${run_type}"
@@ -169,7 +189,7 @@ cd "${casepath}"
 # You do not need this line for hybrid run
 ./xmlchange DRV_RESTART_POINTER="rpointer.cpl.${ref_time}-00000"
 ./xmlchange GET_REFCASE=TRUE # this one is because we are copying files later into RUNDIR
-./xmlchange RUN_REFDIR="/cluster/projects/nn9560k/CMIP7_restarts/${refcase}/rest/${ref_time}"
+./xmlchange RUN_REFDIR="/cluster/projects/nn9560k/CMIP7_restarts/${refcase}/rest/${ref_time}-00000"
 ./xmlchange STOP_OPTION=nyears
 ./xmlchange STOP_N=10
 ./xmlchange REST_N=2
