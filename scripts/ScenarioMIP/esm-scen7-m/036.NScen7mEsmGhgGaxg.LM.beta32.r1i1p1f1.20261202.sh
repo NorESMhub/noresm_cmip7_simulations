@@ -3,9 +3,11 @@ set -e
 
 #--- Experiment settings (case specific) ---
 #
-# NOTE: user namelist settings and xmlchange settings will still need to be
+# NOTE: User namelist settings and xmlchange settings will still need to be
 #       updated towards the end of this script, if they differ from default
 #       settings.
+#       Check settings for STOP_N and RESUBMIT, as these case specific settings
+#       make no assumptions about how long the experiment should run.
 #
 # NorESM version
 noresm_ver="noresm3_0_beta32"
@@ -17,7 +19,7 @@ issue_id="036"
 member_id="r1i1p1f1"
 #
 # usermods: select a valid option from cime_config/usermods_dirs/<usermods>
-usermods="cmip7_historybaseGhgESM"
+usermods="cmip7_historyhfaerocomGhgESM"
 #
 # run settings
 run_type="hybrid"
