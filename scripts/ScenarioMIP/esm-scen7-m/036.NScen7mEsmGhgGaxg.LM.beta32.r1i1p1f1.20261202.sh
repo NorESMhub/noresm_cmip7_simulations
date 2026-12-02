@@ -24,8 +24,8 @@ run_type="hybrid"
 start_time="2022-01-01"
 #
 # restart settings
-refcase="nHistEsmGHGGaxg.LM.nor30b28.002.20261016"
-refyear="2022"
+refcase="nHistEsmGHGGaxg.LM.nor30b28.008.20261029"
+ref_time="2022-01-01"
 #
 #--- end: case specific settings ---
 
@@ -163,16 +163,16 @@ cd "${casepath}"
 ./xmlchange RUN_TYPE="${run_type}"
 ./xmlchange RUN_STARTDATE="${start_time}"
 ./xmlchange RUN_REFCASE="${refcase}"
-./xmlchange RUN_REFDATE="${refyear}-01-01"
+./xmlchange RUN_REFDATE="${ref_time}"
 # You do not need this line for hybrid run
-./xmlchange DRV_RESTART_POINTER="rpointer.cpl.${refyear}-01-01-00000"
+./xmlchange DRV_RESTART_POINTER="rpointer.cpl.${ref_time}-00000"
 ./xmlchange GET_REFCASE=TRUE # this one is because we are copying files later into RUNDIR
-./xmlchange RUN_REFDIR=/cluster/projects/nn9560k/mdeb/n1850GHGGaxg.LM.nor30b27.002.restart0101
+./xmlchange RUN_REFDIR="/cluster/projects/nn9560k/CMIP7_restarts/${refcase}/rest/${ref_time}"
 ./xmlchange STOP_OPTION=nyears
 ./xmlchange STOP_N=10
 ./xmlchange REST_N=2
 ./xmlchange REST_OPTION=nyears
-./xmlchange RESUBMIT=14 # if you want to run 20 days in 10 days chunks this should be 1.
+./xmlchange RESUBMIT=6 # if you want to run 20 days in 10 days chunks this should be 1.
 ./xmlchange --subgroup case.run JOB_WALLCLOCK_TIME=36:40:00
 # For a long run set this to 01:20:00
 ./xmlchange --subgroup case.st_archive JOB_WALLCLOCK_TIME=02:30:00
