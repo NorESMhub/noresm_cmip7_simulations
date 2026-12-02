@@ -26,7 +26,7 @@ run_type="hybrid"
 start_time="2022-01-01"
 #
 # restart settings
-refcase="nHistGHGGaxg.LM.nor30b29a.r1i1p1f1.026.20261029"
+refcase="nHistGHGGaxg.LM.nor30b29a.r1i1p1f1.026.20261118"
 ref_time="2022-01-01"
 #
 #--- machine-specific settings (default should be OK) ---
