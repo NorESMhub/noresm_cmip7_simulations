@@ -115,7 +115,7 @@ from GitHub, and what is read from NIRD.
 | `nird_progress.py` | It reads the GitHub issues and the run scripts, downloads the spreadsheet and builds `index.html` from it with `build_scheduler.py`. It then reads the case directories on NIRD and the CMORization directories, and writes `progress.json`. A case's directory on NIRD that can't be read is left out of that case with a warning, and the script carries on. If GitHub, the spreadsheet or `global_means.yaml` can't be read, or the page can't be built, it updates neither file. | It is run on NIRD whenever the tracker is to be updated: after new output reaches NIRD, or after the spreadsheet changes. The current plan is to run this as a daily cron job on NIRD. |
 | `build_scheduler.py` | It holds the cost table, and the code that builds `index.html` from the spreadsheet and `scheduler_template.html`. | It is not run on its own: `nird_progress.py` uses it to build the page. |
 | `scheduler_template.html` | It holds the web page's layout, text and JavaScript, and becomes `index.html`. Its JavaScript reads `progress.json` and fills in the tracker. | Its JavaScript runs in the browser each time the web page is opened. |
-| `global_means.yaml` | It lists the variables whose global annual means the page plots, each with its name in the CAM history files (or a sum or difference of them, such as `FSNT-FLNT`), a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
+| `global_means.yaml` | It lists the variables whose global annual values the page plots, in two lists: `atm`, from the CAM history files, where a name can be a sum or difference such as `FSNT-FLNT`, and `ocn`, from the BLOM history files. Each has a name, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
 
 ### `build_scheduler.py`
 
@@ -463,9 +463,11 @@ there.
 
 #### Global means
 
-The script reads the global annual mean of each variable listed in
-`global_means.yaml` for each case, starting with `TREFHT`, the reference height
-temperature. Each comes from CAM's monthly history files in
+The script reads the global annual value of each variable listed in
+`global_means.yaml` for each case. The file has two lists, `atm` and `ocn`, and
+each name may be in only one of them.
+
+The `atm` variables come from CAM's monthly history files in
 `/nird/datalake/NS9560K/noresm3/cases/<case>/atm/hist`, named
 `<case>.cam.h0a.YYYY-MM.nc`, or `<case>.cam.h0.YYYY-MM.nc`.
 
@@ -480,15 +482,37 @@ temperature. Each comes from CAM's monthly history files in
   several variables at once costs about as much as adding one.
 - A year's mean weights each month by its days in the no-leap calendar.
 - A year is read only once all twelve of its files are on NIRD.
-- The case's means are recorded as `globalMeans`, `{name: [[year, mean],
-  ...]}`, to six significant figures. The variables, with their labels and
-  units, are recorded once as `globalMeans` at the top of `progress.json`.
+
+The `ocn` variables come from BLOM's yearly history files in
+`/nird/datalake/NS9560K/noresm3/cases/<case>/ocn/hist`, named
+`<case>.blom.hy.YYYY.nc`.
+
+- A name is a variable on `(time)`, such as BLOM's own global averages `tempga`,
+  `salnga`, `sstga` and `sssga`, averaged over the file's times.
+- `amoc_26n_sv` is the AMOC at 26.5N in Sv: the overturning stream function
+  `mmflxd` in the `atlantic_arctic_ocean` region, interpolated linearly to
+  26.5N, then its maximum over depth.
+- `drake_sv` is the volume transport `voltr` through the `drake_passage` section,
+  in Sv. The yearly files have no `voltr` at present, so it is not in
+  `global_means.yaml`.
+- Both are mass fluxes in kg/s, turned into Sv with a seawater density of
+  1025 kg/m3.
+- The year is the one in the file's name.
+- A case with no `ocn/hist` directory, such as an atmosphere-only one, has no
+  ocean values.
+
+For both:
+
+- The case's values are recorded as `globalMeans`, `{name: [[year, value],
+  ...]}`, to six significant figures. The variables, with their labels, units
+  and realm, `atm` or `ocn`, are recorded once as `globalMeans` at the top of
+  `progress.json`.
 - After each case, its means are also saved to `global_means.json`, next to
   `progress.json`, with the variables from `global_means.yaml`. A run that is
   stopped keeps what it has read there, although it doesn't update
   `progress.json`.
 - The page reads `global_means.json` too, and its means replace those in
-  `progress.json`. So while a run is going, the Global means view fills in case
+  `progress.json`. So while a run is going, the global integrals views fill in case
   by case when the page is reloaded. A case that isn't in the last
   `progress.json` shows only once the run has finished.
 - A year in `global_means.json`, or in the last `progress.json`, is not read
@@ -531,8 +555,9 @@ above the tables shows every run in the plan.
 - A case that continues an earlier case of the same member is shown underneath
   that case in the Issues column.
 - A switch above the tables shows the tracker by experiment, a row for each run
-  and member, by case, a row for each case issue, or as charts of the global
-  means.
+  and member, by case, a row for each case issue, or as charts of the
+  atmosphere's or the ocean's global annual values: Atm global integrals and
+  Ocn global integrals.
 - The view by case has a section for each kind of experiment, found by the
   experiment's name. A section is shown only when it has cases to show.
   - piControl, for names with `piControl`
@@ -571,9 +596,11 @@ above the tables shows every run in the plan.
     the ticked cases, completed or not, under their sections, and "Show all
     cases" goes back. The selection is kept while the page is open, not when it
     is opened again.
-- The global means view plots each member's global annual mean of one of the
-  variables in `global_means.yaml`, chosen from a list, by model year.
-  - It has a chart for each section of the view by case, with a line for each
+- The Atm global integrals and Ocn global integrals views each plot each
+  member's global annual value of one of the variables in the `atm` or `ocn`
+  list of `global_means.yaml`, chosen from a list, by model year. Each view
+  remembers its own choice while the page is open.
+  - Each has a chart for each section of the view by case, with a line for each
     member in its own colour.
   - A member's line joins the years each of its cases covers, as in the view by
     case, and breaks where a year is missing.

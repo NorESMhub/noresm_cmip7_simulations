@@ -1,13 +1,16 @@
-# The variables the tracker's Global means view plots. nird_progress.py reads each one's
-# global annual mean from every case's monthly CAM history files, <case>.cam.h0a.YYYY-MM.nc,
-# with each column weighted by its area, area(ncol). A variable added here is read for every
-# year of every case on the script's next run, and one removed here is dropped from the page.
+# The variables the tracker's Atm global integrals and Ocn global integrals views plot.
+# nird_progress.py reads each one's global annual value for every year of every case. A variable
+# added here is read for every year of every case on the script's next run, and one removed here
+# is dropped from the page. Each name may be listed only once, in either list.
 #
-#   name:  the variable's name in the history files, on (time, ncol), or a sum or difference
-#          of such variables, such as FSNT-FLNT
+#   name:  what to read, as each list says
 #   label: what the page calls it
 #   units: its units, as the page shows them
-variables:
+#
+# atm: from the monthly CAM history files, <case>.cam.h0a.YYYY-MM.nc, each column weighted by its
+# area, area(ncol), and each month by its days. A name is a variable on (time, ncol), or a sum or
+# difference of such variables, such as FSNT-FLNT.
+atm:
   - name: TREFHT
     label: Reference height temperature
     units: K
@@ -44,3 +47,26 @@ variables:
   - name: ICEFRAC
     label: Sea-ice fraction
     units: fraction
+
+# ocn: from the yearly BLOM history files, <case>.blom.hy.YYYY.nc. A name is a variable on (time),
+# such as BLOM's own global averages tempga and sstga, or one of these two, computed from BLOM's
+# diagnostics:
+#   amoc_26n_sv  the AMOC at 26.5N: the maximum over depth of mmflxd in atlantic_arctic_ocean
+#   drake_sv     the volume transport voltr through drake_passage; the hy files have no voltr
+#                at present, so it is not listed
+ocn:
+  - name: tempga
+    label: Global mean ocean temperature
+    units: degC
+  - name: salnga
+    label: Global mean ocean salinity
+    units: g/kg
+  - name: sstga
+    label: Global mean sea surface temperature
+    units: degC
+  - name: sssga
+    label: Global mean sea surface salinity
+    units: g/kg
+  - name: amoc_26n_sv
+    label: AMOC at 26.5N
+    units: Sv

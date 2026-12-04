@@ -2187,7 +2187,7 @@
     simTables.innerHTML = "";
     simTables.appendChild(viewSwitch());
     if (simView === "case"){ renderCaseView(); return; }
-    if (simView === "means"){ renderGlobalMeansView(); return; }
+    if (simView === "atm" || simView === "ocn"){ renderGlobalMeansView(simView); return; }
     // Each group's runs, each run as the member rows that are shown.
     const groups = simDisplayGroups()
       .map(g => ({ ...g, runs: g.rows.map(r => memberViews(r).filter(simShown)).filter(vs => vs.length) }))
@@ -2272,7 +2272,7 @@
     const bar = document.createElement("div");
     bar.className = "view-switch";
     bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "How the tracker is shown");
-    [["experiment", "By experiment"], ["case", "By case"], ["means", "Global means"]].forEach(([key, label]) => {
+    [["experiment", "By experiment"], ["case", "By case"], ["atm", "Atm global integrals"], ["ocn", "Ocn global integrals"]].forEach(([key, label]) => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = label;
       b.setAttribute("aria-pressed", String(simView === key));
@@ -2483,25 +2483,31 @@
     });
   }
 
-  // The global annual mean of one variable from global_means.yaml for each member: a chart for
+  // The global annual value of one variable from global_means.yaml for each member: a chart for
   // each section of the view by case, with a line for each member, made of its cases' years.
-  // Only the cases ticked in the view by case are shown, or every case when none is ticked.
-  let globalMeanName = null;
-  function renderGlobalMeansView(){
-    const variables = (progressData && progressData.globalMeans) || [];
+  // realm is "atm" or "ocn", the list in global_means.yaml the variables come from; one written
+  // before there were ocean variables has no realm and is an atmosphere one. Only the cases
+  // ticked in the view by case are shown, or every case when none is ticked.
+  const globalMeanName = { atm: null, ocn: null };
+  const REALM_SOURCE = {
+    atm: name => `The global annual mean of ${name}, with each column weighted by its area, from each case's monthly CAM history files. `,
+    ocn: name => `The annual value of ${name} from each case's yearly BLOM history files. `,
+  };
+  function renderGlobalMeansView(realm){
+    const variables = ((progressData && progressData.globalMeans) || []).filter(x => (x.realm || "atm") === realm);
     const hint = document.createElement("p"); hint.className = "sim-index-hint case-controls means-hint";
     simTables.appendChild(hint);
     if (!variables.length){
-      hint.textContent = "No global means yet. nird_progress.py reads those listed in workflow/global_means.yaml when netCDF4 and yaml are installed.";
+      hint.textContent = `No ${realm} global integrals yet. nird_progress.py reads those in the ${realm} list of workflow/global_means.yaml when netCDF4 and yaml are installed.`;
       return;
     }
-    const v = variables.find(x => x.name === globalMeanName) || variables[0];
-    globalMeanName = v.name;
+    const v = variables.find(x => x.name === globalMeanName[realm]) || variables[0];
+    globalMeanName[realm] = v.name;
     const pick = document.createElement("select");
     pick.className = "means-pick"; pick.setAttribute("aria-label", "Variable");
     variables.forEach(x => pick.add(new Option(`${x.label} (${x.name})`, x.name, false, x.name === v.name)));
-    pick.onchange = () => { globalMeanName = pick.value; renderSimTable(); };
-    hint.append(pick, ` The global annual mean of ${v.name}, with each column weighted by its area, from each case's monthly CAM history files. `
+    pick.onchange = () => { globalMeanName[realm] = pick.value; renderSimTable(); };
+    hint.append(pick, " " + REALM_SOURCE[realm](v.name)
       + (selectedCases.size
         ? `Showing the ${selectedCases.size} case${selectedCases.size === 1 ? "" : "s"} ticked in the view by case.`
         : "Showing every case. Tick cases in the view by case to show only those."));
@@ -3295,7 +3301,7 @@
       .then(data => {
         if (!data || !Array.isArray(data.cases)) throw new Error("not a progress file");
         // The global means nird_progress.py saves after each case, which a run that is still
-        // going has written before progress.json, so the Global means view fills in case by
+        // going has written before progress.json, so the global integrals views fill in case by
         // case. Without the file, those in progress.json are shown.
         return fetch("global_means.json", { cache: "no-store" })
           .then(r => r.ok ? r.json() : null)
