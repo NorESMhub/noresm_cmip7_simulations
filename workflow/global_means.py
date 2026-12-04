@@ -8,8 +8,8 @@ realm in REALMS. Each realm reads its own history files in a case's directory:
   ocn  BLOM's yearly files, <case>.blom.hy.YYYY.nc in ocn/hist: BLOM's own global averages,
        and quantities computed from its diagnostics, such as the AMOC at 26.5N.
 
-A case's values are {name: [[year, value], ...]}, to six significant figures. Years read
-before can be passed in, and are not read again.
+A case's values are {name: [[year, value], ...]}, to each realm's significant figures. Years
+read before can be passed in, and are not read again, unless they were kept to fewer figures.
 
 netCDF4 and numpy read the history files, and yaml reads global_means.yaml. missing_packages()
 says which of them can't be imported.
@@ -54,6 +54,10 @@ MONTHLY_ATM_FILE = re.compile(r"\.cam\.h0a?\.(\d{4})-(\d{2})\.nc$")
 # The days in each month of the model's no-leap calendar, which weight each month in its
 # year's mean.
 MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+
+# The significant figures the atmosphere's values are kept to, so a small quantity such as a
+# flux keeps its value.
+ATM_DIGITS = 6
 
 # A name in the atm list: a history variable, or a sum or difference of them such as FSNT-FLNT.
 FORMULA = re.compile(r"\w+(?:[+-]\w+)*")
@@ -120,8 +124,7 @@ def annual_atm_means(directory, names, kept, warn):
             continue
         for n, parts in totals.items():
             if len(parts) == 12:
-                # Six significant digits, so a small quantity such as a flux keeps its value.
-                means[n][year] = float(f"{sum(parts) / sum(MONTH_DAYS):.6g}")
+                means[n][year] = float(f"{sum(parts) / sum(MONTH_DAYS):.{ATM_DIGITS}g}")
             else:
                 absent.add(n)
     if absent:
@@ -133,6 +136,10 @@ def annual_atm_means(directory, names, kept, warn):
 # The ocean: BLOM's yearly mean history files, <case>.blom.hy.YYYY.nc. The date is the year the
 # file averages.
 YEARLY_OCN_FILE = re.compile(r"\.blom\.hy\.(\d{4})\.nc$")
+
+# The significant figures the ocean's values are kept to. The global mean salinity is about
+# 34.71 g/kg and changes by about 1e-5 g/kg from year to year, which six figures would lose.
+OCN_DIGITS = 8
 
 # The ocean quantities computed from BLOM's diagnostics: the AMOC at 26.5N, the maximum over
 # depth of the overturning stream function mmflxd in the Atlantic, and the volume transport
@@ -244,7 +251,7 @@ def annual_ocn_means(directory, names, kept, warn):
             continue
         for n, value in values.items():
             if numpy.isfinite(value):
-                means[n][year] = float(f"{value:.6g}")
+                means[n][year] = float(f"{value:.{OCN_DIGITS}g}")
         absent.update(missing)
     for n, why in sorted(absent.items()):
         warn(f"{n} is left out: {why}")
@@ -257,13 +264,39 @@ def annual_ocn_means(directory, names, kept, warn):
 #   files:   its history files, as a warning names them
 #   name:    what a name in its list must match
 #   example: a name in its list, for the message when one doesn't match
-Realm = collections.namedtuple("Realm", "hist read files name example")
+#   digits:  the significant figures its values are kept to
+Realm = collections.namedtuple("Realm", "hist read files name example digits")
 REALMS = {
     "atm": Realm("atm/hist", annual_atm_means, "its monthly CAM history files", FORMULA,
-                 '"- name: TREFHT" or "- name: FSNT-FLNT"'),
+                 '"- name: TREFHT" or "- name: FSNT-FLNT"', ATM_DIGITS),
     "ocn": Realm("ocn/hist", annual_ocn_means, "its yearly BLOM history files", re.compile(r"\w+"),
-                 '"- name: tempga"'),
+                 '"- name: tempga"', OCN_DIGITS),
 }
+
+# The significant figures of values saved before each realm's were recorded.
+EARLIER_DIGITS = 6
+
+
+def digits():
+    """{realm: significant figures}: what each realm's values are kept to, recorded next to
+    them so that values kept to fewer figures are read again."""
+    return {name: realm.digits for name, realm in REALMS.items()}
+
+
+def drop_imprecise(by_name, variables, saved_digits):
+    """by_name, {name: values}, without the variables whose realm now keeps more significant
+    figures than saved_digits, {realm: figures}, says they were saved with, so that they are
+    read again. A realm missing from saved_digits was saved with EARLIER_DIGITS.
+
+    variables: [{name, realm}], saved with by_name; a name not in it, or with no realm, is an
+    atmosphere one."""
+    realm_of = {v["name"]: v.get("realm", "atm") for v in variables}
+    keep = {}
+    for n, values in by_name.items():
+        realm = realm_of.get(n, "atm")
+        if realm not in REALMS or REALMS[realm].digits <= saved_digits.get(realm, EARLIER_DIGITS):
+            keep[n] = values
+    return keep
 
 
 def read_variables(path=VARIABLES_FILE):

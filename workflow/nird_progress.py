@@ -950,9 +950,9 @@ def case_timing(directory):
 
 
 def save_global_means(path, variables, saved, gid):
-    """Writes {"variables": variables, "cases": saved} to path by way of a temporary file, so a
-    run that is stopped while writing leaves the last whole file. The page reads it as well as
-    progress.json, so its charts fill in as each case is read.
+    """Writes {"variables": variables, "digits": {realm: figures}, "cases": saved} to path by
+    way of a temporary file, so a run that is stopped while writing leaves the last whole file.
+    The page reads it as well as progress.json, so its charts fill in as each case is read.
 
     variables: [{name, label, units, realm}], from global_means.yaml.
     saved: {"<issue> <case>": {name: [[year, mean], ...]}}.
@@ -960,7 +960,7 @@ def save_global_means(path, variables, saved, gid):
     tmp = shared_temp(path, gid)
     try:
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"variables": variables, "cases": saved}, f)
+            json.dump({"variables": variables, "digits": global_means.digits(), "cases": saved}, f)
         os.replace(tmp, path)
     except OSError:
         if os.path.exists(tmp):
@@ -994,26 +994,37 @@ def main():
     # annual means as it read them, {name: {year: mean}}, which are kept even when the storage
     # is measured again. Both are by issue and case, so a case whose name has changed is read
     # again.
+    # Means kept to fewer significant figures than global_means.py keeps now are dropped, so
+    # they are read again, but only when they can be.
+    missing = global_means.missing_packages()
+    read_means = not missing
+
+    def precise(by_name, saved_variables, saved_digits):
+        if not read_means:
+            return by_name
+        return global_means.drop_imprecise(by_name, saved_variables, saved_digits or {})
+
     earlier = {}
     earlier_time = None
     earlier_variables = []
+    earlier_digits = {}
     earlier_means = {}
     try:
         with open(args.out, encoding="utf-8") as f:
             last = json.load(f)
         earlier_variables = last.get("globalMeans") or []
-        earlier_means = {(c["issue"], c.get("case")): {n: dict((y, v) for y, v in series)
-                                                       for n, series in (c.get("globalMeans") or {}).items()}
+        earlier_digits = last.get("globalMeansDigits") or {}
+        earlier_means = {(c["issue"], c.get("case")): precise({n: dict((y, v) for y, v in series)
+                                                               for n, series in (c.get("globalMeans") or {}).items()},
+                                                              earlier_variables, last.get("globalMeansDigits"))
                          for c in last["cases"]}
         if not args.remeasure_storage:
             earlier = {(c["issue"], c.get("case")): settled_storage(c.get("storage")) for c in last["cases"]}
             earlier_time = os.path.getmtime(args.out)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        earlier, earlier_time, earlier_variables, earlier_means = {}, None, [], {}
+        earlier, earlier_time, earlier_variables, earlier_digits, earlier_means = {}, None, [], {}, {}
     # The variables whose global means are plotted, from global_means.yaml. Without the
     # packages global_means.py needs, the variables and means from the last run are kept.
-    missing = global_means.missing_packages()
-    read_means = not missing
     if read_means:
         try:
             variables = global_means.read_variables()
@@ -1036,7 +1047,9 @@ def main():
     means_file = os.path.join(directory, MEANS_FILE)
     try:
         with open(means_file, encoding="utf-8") as f:
-            saved_means = json.load(f)["cases"]
+            saved_file = json.load(f)
+        saved_means = {key: precise(by_name, saved_file.get("variables") or [], saved_file.get("digits"))
+                       for key, by_name in saved_file["cases"].items()}
         for key, by_name in saved_means.items():
             issue, case_name = key.split(" ", 1)
             earlier_means[(int(issue), case_name)] = {n: dict((y, v) for y, v in series)
@@ -1163,8 +1176,11 @@ def main():
     for issue, num, title, labels, script, text, name, experiment, notes in tracked:
         m = TITLE.match(name)
         if not m:
-            skipped.append({"issue": num, "title": title, "reason": f"{name} is not a case name"})
-            print(f"#{num} {title}: skipped, {name} is not a case name")
+            reason = (f"case name not in the agreed form: its run script names it {name}, but a case "
+                      "name starts compset.resolution.version, with LM or MM and nor30 and the beta, "
+                      "e.g. NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113")
+            skipped.append({"issue": num, "title": title, "reason": reason})
+            print(f"#{num} {title}: skipped, {reason}")
             continue
         if name != title and "*" not in name:
             notes.append(f"its case is {name}")
@@ -1310,7 +1326,10 @@ def main():
 
     # When the progress was written, in NIRD's local time with its time zone, e.g. CET.
     now = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
-    data = {"updated": now, "repo": REPO, "cases": cases, "skipped": skipped, "globalMeans": variables}
+    # The significant figures of the global means, so the next run reads again those kept to
+    # fewer than global_means.py keeps then. Means that were not read keep what they had.
+    data = {"updated": now, "repo": REPO, "cases": cases, "skipped": skipped, "globalMeans": variables,
+            "globalMeansDigits": global_means.digits() if read_means else earlier_digits}
 
     # Each case's validation report is copied next to progress.json, where the web server
     # serves it, and only what has changed since the last run is copied. A report that can't

@@ -631,6 +631,8 @@
   #simTables td.split-start,
   #simTables th.step-h.split-start{ border-left: 1px solid color-mix(in srgb, var(--text-muted) 60%, transparent); }
   .auto-note{ color: var(--text-muted); }
+  /* An issue the tracker can't place; hovering over it gives the whole reason. */
+  .auto-note .skip-issue{ cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; }
   /* Each group's bar: its name, then the column headings. */
   #simTables tr.sim-group th{ font-size: 11px; font-weight: 600; padding: 9px 6px 6px; color: var(--series-1); background: color-mix(in srgb, var(--series-1) 14%, transparent); white-space: nowrap; vertical-align: bottom; }
   #simTables tr.sim-group th.sim-group-name{ text-align: left; font-size: 13px; font-weight: 700; padding-left: 10px; border-left: 4px solid var(--series-1); }
@@ -1639,11 +1641,29 @@
     });
     const note = el("autoNote");
     if (note){
-      const left = autoProgress && autoProgress.unmatched.length
-        ? ` Not shown: ${autoProgress.unmatched.join("; ")}.` : "";
-      // The line only lists the issues the tracker could not place, when there are any.
-      note.hidden = !left;
-      note.textContent = left.trim();
+      // The line only lists the issues the tracker could not place, when there are any,
+      // grouped by a short reason: "Not shown: no run script yet #38, #41 · case name not in
+      // the agreed form #36". Hovering over an issue's number gives the whole reason.
+      const unmatched = (autoProgress && autoProgress.unmatched) || [];
+      note.hidden = !unmatched.length;
+      note.textContent = "";
+      if (unmatched.length){
+        const groups = new Map();
+        unmatched.forEach(u => { if (!groups.has(u.short)) groups.set(u.short, []); groups.get(u.short).push(u); });
+        note.append("Not shown: ");
+        [...groups].forEach(([short, items], g) => {
+          if (g) note.append(" · ");
+          const why = document.createElement("b"); why.textContent = short;
+          note.append(why, " ");
+          items.sort((a, b) => a.issue - b.issue).forEach((u, i) => {
+            if (i) note.append(", ");
+            const num = document.createElement("span");
+            num.className = "skip-issue"; num.textContent = `#${u.issue}`; num.title = u.detail;
+            note.appendChild(num);
+          });
+        });
+        note.append(".");
+      }
     }
   }
 
@@ -2556,8 +2576,20 @@
     groups.forEach(g => simTables.appendChild(globalMeanChart(g.section, g.series, v)));
   }
 
-  // A value to five significant figures, e.g. 287.11 or 3.2199e-8.
-  const fmtSig = t => String(Number(Number(t).toPrecision(5)));
+  // A value to the significant figures that tell values step apart, plus extra, e.g. 34.711
+  // with a step of 0.001, 34.7105 with a step of 0.0001, or 3.2199e-8 with a step of 1e-12.
+  // A step that is 2.5 times a power of ten needs one figure more.
+  // Between 0.001 and a million, values have a fixed number of decimals, so the ticks line up,
+  // e.g. 34.71050 next to 34.71052.
+  const fmtStep = (t, step, extra = 0) => {
+    const v = Number(t);
+    const mag = Math.floor(Math.log10(step) + 1e-9);
+    const lastDigit = mag - (Math.round(step / Math.pow(10, mag) * 10) % 10 ? 1 : 0) - extra;
+    if (!v) return lastDigit < 0 && lastDigit >= -12 ? (0).toFixed(-lastDigit) : "0";
+    if (Math.abs(v) >= 1e-3 && Math.abs(v) < 1e6) return v.toFixed(Math.min(Math.max(-lastDigit, 0), 12));
+    const figures = Math.min(Math.max(Math.floor(Math.log10(Math.abs(v))) - lastDigit + 1, 1), 15);
+    return String(Number(v.toPrecision(figures)));
+  };
 
   // One section's chart of one variable: model year across, the variable up, a line for each
   // member in its own colour, broken where a year is missing, and a tooltip giving each
@@ -2578,19 +2610,26 @@
     let lo = Math.min(...all.map(p => p.t)), hi = Math.max(...all.map(p => p.t));
     const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.01 || 0.5;
     lo -= pad; hi += pad;
+    const niceStep = raw => { const mag = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => raw <= s); };
+    const tStep = niceStep((hi - lo) / 4);
+    // The value axis's ticks, labelled to the figures that tell them apart, and room for the
+    // longest label.
+    const ticks = [];
+    for (let v = Math.ceil(lo / tStep) * tStep; v <= hi; v += tStep){
+      const at = Math.round(v / tStep) * tStep;
+      ticks.push({ v: at, label: fmtStep(at, tStep) });
+    }
     const width = Math.max(box.clientWidth || 720, 320), height = 240;
-    const left = 52, right = 16, top = 10, bottom = 26;
+    const left = Math.max(52, 12 + 7 * Math.max(0, ...ticks.map(t => t.label.length))), right = 16, top = 10, bottom = 26;
     const x = yr => y1 === y0 ? left + (width - left - right) / 2 : left + (yr - y0) / (y1 - y0) * (width - left - right);
     const y = t => top + (hi - t) / (hi - lo) * (height - top - bottom);
     const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, role: "img", "aria-label": `Global annual mean ${variable.name} of the ${section.label} members` });
-    const niceStep = raw => { const mag = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => raw <= s); };
-    const tStep = niceStep((hi - lo) / 4);
-    for (let v = Math.ceil(lo / tStep) * tStep; v <= hi; v += tStep){
-      svg.appendChild(svgEl("line", { x1: left, x2: width - right, y1: y(v), y2: y(v), class: "grid" }));
-      const lab = svgEl("text", { x: left - 6, y: y(v) + 4, "text-anchor": "end", class: "axis-label" });
-      lab.textContent = fmtSig(Math.round(v / tStep) * tStep);
+    ticks.forEach(t => {
+      svg.appendChild(svgEl("line", { x1: left, x2: width - right, y1: y(t.v), y2: y(t.v), class: "grid" }));
+      const lab = svgEl("text", { x: left - 6, y: y(t.v) + 4, "text-anchor": "end", class: "axis-label" });
+      lab.textContent = t.label;
       svg.appendChild(lab);
-    }
+    });
     const unit = svgEl("text", { x: left - 6, y: top - 1, "text-anchor": "end", class: "axis-label" });
     unit.textContent = variable.units;
     svg.appendChild(unit);
@@ -2626,7 +2665,7 @@
       const rows = series.map((s, k) => ({ s, k, p: s.points.find(p => p.y === yr) })).filter(r => r.p);
       if (!rows.length){ tip.hidden = true; guide.setAttribute("visibility", "hidden"); return; }
       guide.setAttribute("x1", x(yr)); guide.setAttribute("x2", x(yr)); guide.setAttribute("visibility", "visible");
-      tip.innerHTML = `<b>Year ${yr}</b>` + rows.map(r => `<br><span class="temp-swatch" style="background:${color(r.k)}"></span>${esc(r.s.label)}: ${fmtSig(r.p.t)} ${esc(variable.units)} <span class="ct-muted">#${String(r.p.issue).padStart(3, "0")}</span>`).join("");
+      tip.innerHTML = `<b>Year ${yr}</b>` + rows.map(r => `<br><span class="temp-swatch" style="background:${color(r.k)}"></span>${esc(r.s.label)}: ${fmtStep(r.p.t, tStep, 1)} ${esc(variable.units)} <span class="ct-muted">#${String(r.p.issue).padStart(3, "0")}</span>`).join("");
       tip.hidden = false;
       const px = x(yr) * scale;
       tip.style.left = (px > rect.width / 2 ? px - tip.offsetWidth - 12 : px + 12) + "px";
@@ -3243,15 +3282,29 @@
     });
   }
 
+  // A skipped issue's reason from nird_progress.py, cut to the few words it's grouped under:
+  // the reason up to its first colon, such as "no run script yet". An older progress.json
+  // ends the reason for a name it can't read with "is not a case name".
+  function shortReason(reason){
+    const r = String(reason || "");
+    if (/ is not a case name$/.test(r)) return "case name not in the agreed form";
+    return r.split(":")[0];
+  }
+
   function applyAutoProgress(data){
     if (!data || typeof data !== "object" || !Array.isArray(data.cases)) return;
     progressData = data;
-    const unmatched = (data.skipped || []).map(s => `#${s.issue}, ${s.reason}`);
+    // Each issue the tracker can't place: a short reason to group it under, and the whole
+    // reason, shown on hovering over its number.
+    const unmatched = (data.skipped || []).map(s => ({ issue: s.issue, short: shortReason(s.reason),
+      detail: (s.title ? `${s.title}: ` : "") + s.reason }));
     sims.forEach(r => { delete r.cases; delete r.owner; delete r.machine; });
     data.cases.forEach(c => {
       const row = sims.find(r => r.resolution === c.resolution && r.experiment === c.experiment);
-      if (!row) unmatched.push(`#${c.issue}, its run script's experiment, ${c.experiment}, is not in the plan at ${c.resolution}`);
-      else if (!c.variant) unmatched.push(`#${c.issue}, the issue needs a variant label, e.g. r1i1p1f1`);
+      if (!row) unmatched.push({ issue: c.issue, short: "experiment not in the plan",
+        detail: `its run script's experiment, ${c.experiment}, is not in the plan at ${c.resolution}` });
+      else if (!c.variant) unmatched.push({ issue: c.issue, short: "no variant label",
+        detail: "the issue needs a variant label, e.g. r1i1p1f1" });
       else { c.runName = row.name; (row.cases = row.cases || []).push(c); }
     });
     const runs = {};

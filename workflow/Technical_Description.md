@@ -293,7 +293,10 @@ is updated. The issue's labels give only:
 The web page shows a case once its experiment is a run in the plan at its
 resolution and its issue has a variant label. Until then, the issue is listed
 under "Not shown" below the tracker, together with the issues with no run
-script yet and those whose case names are not of the form above.
+script yet and those whose case names are not of the form above. The line
+groups the issues by a short reason, such as "no run script yet" or "case name
+not in the agreed form", and hovering over an issue's number gives the whole
+reason.
 
 The case's owner is the person assigned to the issue. If several people are
 assigned, all of them are owners, and the tracker shows them all, separated by
@@ -511,9 +514,16 @@ The `ocn` variables come from BLOM's yearly history files in
 For both:
 
 - The case's values are recorded as `globalMeans`, `{name: [[year, value],
-  ...]}`, to six significant figures. The variables, with their labels, units
-  and realm, `atm` or `ocn`, are recorded once as `globalMeans` at the top of
+  ...]}`. The atmosphere's are kept to six significant figures and the ocean's
+  to eight, since the global mean salinity, about 34.71 g/kg, changes by about
+  0.00001 g/kg from year to year. The variables, with their labels, units and
+  realm, `atm` or `ocn`, are recorded once as `globalMeans` at the top of
   `progress.json`.
+- The figures each realm is kept to are recorded with the values, as
+  `globalMeansDigits` in `progress.json` and `digits` in `global_means.json`.
+  Values kept to fewer figures than `global_means.py` keeps now are read again
+  on the next run. Values saved before the figures were recorded were kept to
+  six.
 - After each case, its means are also saved to `global_means.json`, next to
   `progress.json`, with the variables from `global_means.yaml`. A run that is
   stopped keeps what it has read there, although it doesn't update
@@ -611,8 +621,10 @@ above the tables shows every run in the plan.
     member in its own colour.
   - A member's line joins the years each of its cases covers, as in the view by
     case, and breaks where a year is missing.
-  - Hovering over a chart gives each member's value at that year, and the case
-    it comes from.
+  - The axis labels have as many decimals as the step between ticks needs, so
+    a small range such as 34.7104 to 34.7108 g/kg still reads clearly.
+  - Hovering over a chart gives each member's value at that year, with one
+    decimal more than the axis, and the case it comes from.
   - It shows every case, or only the cases ticked in the view by case when any
     are ticked.
 - A cmip7prep chip shows the years cmip7-prep has fully CMORized for the case,
