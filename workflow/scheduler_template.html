@@ -527,15 +527,16 @@
      done are counted from the spreadsheet's start year instead. */
   /* When nird_progress.py last wrote the progress, at the top of the tracker. */
   .progress-status{ margin: 0 0 12px; font-size: 13px; color: var(--text-secondary); }
-  /* The Simulation tracker box: how the tracker is updated, and when it last was. */
+  /* The Simulation tracker box: how the tracker is updated, the workflow steps, and when
+     the tracker was last updated. */
   #trackerHead{ gap: 6px; margin-bottom: 20px; }
-  #trackerHead .progress-status, #trackerHead #progressCommand{ margin: 0; }
+  #trackerHead .progress-status, #trackerHead #progressCommand, #trackerHead #workflow{ margin: 0; }
   /* When the progress was last updated, just above the title. */
   .page-header #progressStatus{ margin: 0; font-size: 14px; }
   #trackerHead .editor-head{ margin-bottom: 4px; }
-  /* In the colour of the Workflow steps heading. */
+  /* Orange, the only heading in this colour. */
   #trackerHead h2{ color: color-mix(in srgb, var(--series-2) 75%, var(--text-primary)); }
-  /* The workflow steps and the runs, without a box around them. */
+  /* The runs, without a box around them. */
   #simPlanCard{ display: flex; flex-direction: column; gap: 12px; }
   .progress-status b{ color: var(--text-primary); }
   .progress-status.is-error{ color: var(--danger); font-weight: 700; }
@@ -555,7 +556,7 @@
   .tab-nav a[aria-current="page"]{ color: var(--accent); border-bottom-color: var(--accent); }
   .wf-details{ margin: 4px 0 14px; border: 1px solid var(--border); border-radius: 8px; padding: 0 14px; }
   .wf-details[open]{ padding-bottom: 10px; }
-  .wf-head{ cursor: pointer; padding: 10px 0; font-size: 15px; font-weight: 600; color: color-mix(in srgb, var(--series-2) 75%, var(--text-primary)); }
+  .wf-head{ cursor: pointer; padding: 10px 0; font-size: 15px; font-weight: 600; color: var(--accent); }
   .wf-details[open] > .wf-head{ border-bottom: 1px solid var(--border); }
   .wf-intro{ margin: 10px 0 0; font-size: 13px; color: var(--text-secondary); }
   .wf-steps{ margin: 0; padding-left: 0; list-style: none; }
@@ -566,6 +567,11 @@
   .wf-steps p{ margin: 4px 0 0; color: var(--text-secondary); font-size: 13px; }
   .wf-more{ margin: 6px 0 2px; border: 1px solid var(--border); border-radius: 6px; padding: 0 10px; font-size: 13px; }
   .wf-more[open]{ padding-bottom: 8px; }
+  /* The steps' drop-downs, one under the other with the same small gap. The steps inside
+     the CMORization drop-down keep their own spacing. */
+  .wf-phase > .wf-steps > li{ padding: 0; border-bottom: none; }
+  .wf-phase > .wf-steps > li > .wf-more, .wf-phase > .wf-more{ margin: 4px 0 0; }
+  .wf-details[open] > .wf-phase:first-of-type > .wf-steps > li > .wf-more:first-child{ margin-top: 8px; }
   .wf-more > summary{ cursor: pointer; padding: 5px 0; font-weight: 600; color: var(--accent); }
   .wf-more[open] > summary{ border-bottom: 1px solid var(--border); }
   .wf-decide{ margin-top: 5px; font-size: 13px; color: var(--text-secondary); }
@@ -714,9 +720,10 @@
     <p class="progress-status" id="trackerSource">The simulation tracker is updated by running <code>workflow/nird_progress.py</code> in the <a href="https://github.com/NorESMhub/noresm_cmip7_simulations" target="_blank" rel="noopener">noresm_cmip7_simulations</a> repository.</p>
       <details class="wf-more" id="progressCommand">
         <summary>Run <code>nird_progress.py</code></summary>
-        <p class="editor-caption">To update the tables, run it from the clone on NIRD, with the cmip7-prep environment active so that its Python has netCDF4 and yaml to read the global means:</p>
+        <p class="editor-caption">To update the tables, run it from the clone on NIRD. First source <code>workflow/setup_nird.sh</code>, which loads the modules and activates the Python environment with netCDF4, numpy and yaml, which the global means need:</p>
         <pre class="wf-pre">cd /projects/NS9560K/www/diagnostics/noresm/noresm_cmip7_simulations
   git pull
+  source workflow/setup_nird.sh
   python3 -I workflow/nird_progress.py</pre>
         <p class="editor-caption">The script looks for each case's output on NIRD in <code>/nird/datalake/NS9560K/noresm3/cases/&lt;case&gt;</code>, by the case name its run script gives <code>create_newcase</code>, and writes <code>progress.json</code> next to this page. It then downloads the spreadsheet and builds this page again from it. It is run with no arguments; the arguments are for testing and are described in the workflow's Technical_Description.md.</p>
         <p class="editor-caption">The script uses information from the GitHub issues, the run scripts on GitHub that go with the issues, the case directories on NIRD and the CMORization directories:</p>
@@ -727,6 +734,124 @@
           <li>The <b>CMORization directories</b> of cmip7-prep and cmor4cmip7 determine the years each tool has CMORized and the size of the time series and CMOR output.</li>
         </ul>
       </details>
+      <details class="wf-details" id="workflow">
+        <summary class="wf-head">Workflow steps</summary>
+
+        <div class="wf-phase">
+          <ul class="wf-steps">
+            <li id="wf-prepare">
+              <details class="wf-more" id="wf-casename">
+                <summary>Determine the case name</summary>
+                <p>A case is named <code>compset.resolution.version.variant.issue.date</code>, for example historical's #20, <code>NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113</code>. Names without the variant, such as abrupt-2xCO2's #14, <code>N2xCO2GhgGaxg.LM.nor30b28.014.20261106</code>, are read too. So are the names of the cases made before the compset names were settled, which start with a small n, such as piControl's #11, <code>n1850GHGGaxg.LM.nor30b28.011.20261102</code>; a new case uses the compset's name exactly.</p>
+                <ul class="wf-parts">
+                <li><b>compset:</b> the compset's name exactly as in column M of the <a href="https://docs.google.com/spreadsheets/d/1PZQHmOHVENJeCqwSfk4wfp8okQXw60Bv/edit?gid=13331701#gid=13331701" target="_blank" rel="noopener">NorESM3 CMIP7 experiments spreadsheet</a>, e.g. <code>NHistGhgGaxg</code>. NorESM3's compset names start with a capital N;</li>
+                <li><b>resolution:</b> <code>LM</code> or <code>MM</code>, NorESM3's low or medium resolution. The grid depends on the compset: the coupled runs at LM use <code>ne16pg3_tn14_ais8gris4</code>, and AMIP and the other runs that are not fully coupled use other grids. The tracker reads only <code>LM</code> or <code>MM</code>, never the grid;</li>
+                <li><b>version:</b> <code>nor30</code> for noresm3_0_, followed by the beta, e.g. <code>b28</code> for beta28 or <code>b29a</code> for beta29a;</li>
+                <li><b>variant:</b> the ensemble member, as in the issue's <a href="#wf-issue">variant label</a>, e.g. <code>r1i1p1f1</code>;</li>
+                <li><b>issue:</b> the number the case's <a href="#wf-issue">GitHub issue</a> will have;</li>
+                <li><b>date:</b> the date the case is made, as YYYYMMDD.</li>
+                </ul>
+              </details>
+              <details class="wf-more" id="wf-issue">
+                <summary>Make the experiment's GitHub issue</summary>
+                <p>Issues go in <a href="https://github.com/NorESMhub/noresm_cmip7_simulations/issues" target="_blank" rel="noopener">NorESMhub/noresm_cmip7_simulations</a>, one per case. The tracker is filled in from them, so:</p>
+                <ul class="wf-parts">
+                  <li><b>title:</b> the <a href="#wf-casename">case name</a>, with no spaces. The tracker takes the case name from the run script's <code>create_newcase --case</code>, so the title is only a label until the run script is on the branch;</li>
+                  <li><b>variant label:</b> the ensemble member, e.g. <code>r1i1p1f1</code>. The case's experiment comes from the <a href="#wf-script">directory of its run script</a>, not from a label;</li>
+                  <li><b>assignees:</b> whoever runs it, shown as the run's owner; with several, all of them are shown;</li>
+                  <li><b><code class="wf-labelname">completed</code>:</b> add this label when the run has finished;</li>
+                  <li><b><code class="wf-labelname">test</code>:</b> add this label to a case that is not a CMIP7 run, to leave it out;</li>
+                  <li><b><code class="wf-labelname">esgf</code>:</b> add this label when the data is on ESGF;</li>
+                  <li><b>continuing a simulation in a new case:</b> give the new issue the same variant label, and put its run script in the same experiment directory. Its run script's <code>RUN_REFCASE</code> is the earlier case. The tracker reads the two as one simulation and takes its progress from the later model date, as with #2 and #11;</li>
+                  <li><b>another member of the ensemble:</b> give it its own variant, e.g. <code>r2i1p1f1</code>. The run's years done are the mean over the members that have an issue.</li>
+                </ul>
+              </details>
+              <details class="wf-more" id="wf-script">
+                <summary>Archive the run script</summary>
+                <p>Push the case's run script straight to its directory under <a href="https://github.com/NorESMhub/noresm_cmip7_simulations/tree/CMIP7_Runscripts/scripts" target="_blank" rel="noopener"><code>scripts/</code></a> on the <code>CMIP7_Runscripts</code> branch; this needs write access to the repository.</p>
+                <ul class="wf-parts">
+                  <li><b>directory:</b> <code>scripts/&lt;MIP&gt;/&lt;experiment&gt;/</code>, e.g. <code>scripts/CMIP/piControl/</code>. The tracker takes the case's experiment from this directory, so it must be spelt as in the tracker; a run script anywhere else stops the progress script. A case that is not a CMIP7 run, whose issue has the <code class="wf-labelname">test</code> label, goes in <code>scripts/test/</code>;</li>
+                  <li><b>name:</b> <code>issue.experiment.resolution.beta.variant.date.sh</code>. The progress script finds the case's script by the issue number it starts with, so no other script may start with it:
+                    <ul>
+                      <li>the experiment from its directory, the variant from the issue's label, the rest from the case name, e.g. <code>020.historical.LM.beta29a.r2i1p1f1.20261113.sh</code> for <code>NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113</code>;</li>
+                    </ul></li>
+                  <li><b>push:</b> in a clone of the repository,
+                    <ul>
+                      <li><code>git switch CMIP7_Runscripts</code> and <code>git pull</code>;</li>
+                      <li>copy the script into its directory under its name;</li>
+                      <li><code>git add</code> the script;</li>
+                      <li><code>git commit</code> with the message:
+                        <ul>
+                          <li><code>Run script for #&lt;case issue&gt;</code>, e.g. <code>Run script for #11</code>. Naming the issue makes GitHub list the commit on it. Don't use <code>Closes #11</code> or <code>Fixes #11</code>, as those close the issue;</li>
+                        </ul></li>
+                      <li><code>git push</code>;</li>
+                    </ul></li>
+                  <li><b>tracker:</b> after the next run of the progress script, the tracker links the script after the case's issue, as <a class="script-chip">sh</a>.</li>
+                </ul>
+              </details></li>
+          </ul>
+        </div>
+
+        <div class="wf-phase">
+          <ul class="wf-steps">
+            <li id="wf-runstep">
+              <details class="wf-more" id="wf-run">
+                <summary>How the run is done and tracked</summary>
+                <p>The progress script reads the run's Status and Progress on NIRD.</p>
+                <p>Create and build the case. On Olivia and Betzy, cases go in <code>/cluster/projects/nn9560k/$USER</code>, each in a directory named after the case: <code>/cluster/projects/nn9560k/$USER/&lt;case&gt;</code>.</p>
+                <p>Copy the output to NIRD by hand with rsync while the run is going. The progress script reads the years done from the atmosphere history files copied there, and the tracker shows them in the Progress column and sets the Status to In progress. To set it to Completed, add the <code class="wf-labelname">completed</code> label to its issue.</p>
+                <div class="wf-decide"><b>To decide:</b>
+                  <ul>
+                    <li>how often to write restarts (every 5 or 10 years?);</li>
+                    <li>how to log what was run (code version and settings);</li>
+                    <li>whether the case directory is archived on NIRD too;</li>
+                    <li>which files are removed (for example intermediate restart files).</li>
+                  </ul></div>
+              </details></li>
+          </ul>
+        </div>
+
+        <div class="wf-phase">
+          <details class="wf-more">
+          <summary>The CMORization steps</summary>
+          <ul class="wf-steps">
+            <li id="wf-cmorissue"><div class="wf-title">Make the CMORization issue</div>
+              <p>Once the simulation has finished, open an issue in <a href="https://github.com/NorESMhub/CMIP7_CMOR-Publish/issues" target="_blank" rel="noopener">NorESMhub/CMIP7_CMOR-Publish</a> from its template, which is like the CMIP6 one, and label it <code class="wf-labelname">cmorization</code>. The repository's other labels are <code class="wf-labelname">publication</code>, <code class="wf-labelname">archive</code>, <code class="wf-labelname">cmor_bug</code>, <code class="wf-labelname">publication_bug</code> and <code class="wf-labelname">retract</code>.</p>
+              <p>Name each case the issue CMORizes by its case name, e.g. <code>NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113</code>, as the template asks. The progress script finds the CMORization issues that name a case, and the tracker links each after the case's issue as <a class="script-chip cmor-chip">cmor</a>. Clicking a case's chip in the cmip7prep or cmor4cmip7 column shows the CMORization issue and its cmor tag version too.</p>
+              <div class="wf-decide"><b>To decide:</b> how urgency is shown.</div></li>
+            <li id="wf-cmoratm"><div class="wf-title">CMORize the atmosphere, land, sea ice and land ice using cmip7-prep</div>
+              <p>The CMORized output goes in <code>/nird/datapeak/NS9560K/noresm3/cmip7prep/$CASE</code>. The tracker's cmip7prep column shows it as follows:</p>
+              <ul class="wf-parts">
+                <li><b>where:</b> the progress script reads the case's own directory in <code>cmip7prep/</code>, not the ones below it;</li>
+                <li><b>which issue:</b> each case has its own directory in <code>cmip7prep/</code>, named after the case, so everything in it belongs to that case's issue. piControl's #2 can be done while #11 is not;</li>
+                <li><b>years:</b> cmip7-prep makes <code>logs/&lt;first&gt;-&lt;last&gt;/</code> when it starts a set of years, and writes <code>completed_steps_&lt;first&gt;-&lt;last&gt;.json</code> as the set's steps finish. A run without <code>--years</code> is one set, covering the years its output has so far. A set counts once it has finished every <code>cmor-</code> step that any of the simulation's sets has run, so a set where one realm failed doesn't count, even if that realm failed in every set. The chip shows the years of the sets that count, e.g. <code>#002 1–50</code>;</li>
+                <li><b>no set counts yet:</b> the chip shows the years of all the sets, including one that has just started;</li>
+                <li><b>validation report:</b> once the case has one, the chip is purple. Clicking it gives the case's years, the years each cmip7-prep run was given, which the report doesn't say, the output directory, a link to the report, which says what is missing or wrong, the CMORization issue and the version directories of its files. cmip7-prep writes it to <code>cmor/validation_reports/</code>, and the progress script copies it next to the tracker;</li>
+                <li><b>no validation report yet:</b> the chip is not filled in, and its panel also shows how far cmip7-prep has got with each set. cmip7-prep writes to a step's log while the step runs, so the panel names the step whose log was written last and when. If that step isn't finished and its log hasn't changed for two hours, the panel says it may have stopped.</li>
+              </ul></li>
+            <li id="wf-cmorocn"><div class="wf-title">CMORize the ocean and ocean biogeochemistry using cmor4cmip7</div>
+              <p>The CMORized output goes in <code>/nird/datapeak/NS9034K/.CMIP7</code>, under the model, experiment, variant and version, e.g. <code>NorESM3-LM/piControl/r1i1p1f1/v20261028</code>. The tracker's cmor4cmip7 column shows it as follows:</p>
+              <ul class="wf-parts">
+                <li><b>where:</b> the progress script reads the simulation's variant directory, named from the case's resolution, experiment and variant, e.g. <code>/nird/datapeak/NS9034K/.CMIP7/NorESM3-LM/piControl/r1i1p1f1</code>, and every version below it. It takes the files whose names have the case's experiment and variant, e.g. <code>_piControl_r1i1p1f1_</code>;</li>
+                <li><b>which issue:</b> the variant directory holds the whole simulation, so every issue with the same experiment and variant shares it. Each file goes to an issue by its years, from the time range in its name, e.g. <code>_185001-185912.nc</code>. An issue covers the years from its run script's <code>RUN_STARTDATE</code> to the year before the next issue's. A simulation with one issue gets all the files;</li>
+                <li><b>years:</b> a year counts once every variable has a file for it. The chip shows the years that count, e.g. <code>#002 1–170</code>, or the years the files cover while no year counts. Clicking it shows the output directory and the version directories the files are in.</li>
+              </ul></li>
+          </ul>
+          <p class="wf-note">cmip7-prep and cmor4cmip7 lay out their output differently. That doesn't matter for publication: esg-prep links both into the structure ESGF needs. The CMORization and publication workflow, and the esg-prep command, will be added here as they are settled.</p>
+          </details>
+        </div>
+
+        <div class="wf-phase">
+          <ul class="wf-steps">
+            <li id="wf-esgf">
+              <details class="wf-more">
+                <summary>Publish the data on ESGF <span class="wf-tag wf-label">label: esgf</span></summary>
+                <p>The ESGF column depends on the label <code class="wf-labelname">esgf</code>: it shows ✓ once the case's issue has it, after the next run of the progress script. Add the label when the data is published.</p>
+                <div class="wf-decide"><b>TODO:</b> what publishing involves.</div>
+              </details></li>
+          </ul>
+        </div>
+      </details>
     <p class="progress-status" id="sheetStatus"></p>
   </section>
   <section class="stats-grid" id="trackerStats" aria-label="Tracker summary"></section>
@@ -735,124 +860,6 @@
     <div class="editor-head">
       <p class="editor-caption auto-note" id="autoNote" hidden></p>
     </div>
-    <details class="wf-details" id="workflow" open>
-      <summary class="wf-head">Workflow steps</summary>
-
-      <div class="wf-phase">
-        <ul class="wf-steps">
-          <li id="wf-prepare">
-            <details class="wf-more" id="wf-casename">
-              <summary>Determine the case name</summary>
-              <p>A case is named <code>compset.resolution.version.variant.issue.date</code>, for example historical's #20, <code>NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113</code>. Names without the variant, such as abrupt-2xCO2's #14, <code>N2xCO2GhgGaxg.LM.nor30b28.014.20261106</code>, are read too. So are the names of the cases made before the compset names were settled, which start with a small n, such as piControl's #11, <code>n1850GHGGaxg.LM.nor30b28.011.20261102</code>; a new case uses the compset's name exactly.</p>
-              <ul class="wf-parts">
-              <li><b>compset:</b> the compset's name exactly as in column M of the <a href="https://docs.google.com/spreadsheets/d/1PZQHmOHVENJeCqwSfk4wfp8okQXw60Bv/edit?gid=13331701#gid=13331701" target="_blank" rel="noopener">NorESM3 CMIP7 experiments spreadsheet</a>, e.g. <code>NHistGhgGaxg</code>. NorESM3's compset names start with a capital N;</li>
-              <li><b>resolution:</b> <code>LM</code> or <code>MM</code>, NorESM3's low or medium resolution. The grid depends on the compset: the coupled runs at LM use <code>ne16pg3_tn14_ais8gris4</code>, and AMIP and the other runs that are not fully coupled use other grids. The tracker reads only <code>LM</code> or <code>MM</code>, never the grid;</li>
-              <li><b>version:</b> <code>nor30</code> for noresm3_0_, followed by the beta, e.g. <code>b28</code> for beta28 or <code>b29a</code> for beta29a;</li>
-              <li><b>variant:</b> the ensemble member, as in the issue's <a href="#wf-issue">variant label</a>, e.g. <code>r1i1p1f1</code>;</li>
-              <li><b>issue:</b> the number the case's <a href="#wf-issue">GitHub issue</a> will have;</li>
-              <li><b>date:</b> the date the case is made, as YYYYMMDD.</li>
-              </ul>
-            </details>
-            <details class="wf-more" id="wf-issue">
-              <summary>Make the experiment's GitHub issue</summary>
-              <p>Issues go in <a href="https://github.com/NorESMhub/noresm_cmip7_simulations/issues" target="_blank" rel="noopener">NorESMhub/noresm_cmip7_simulations</a>, one per case. The tracker is filled in from them, so:</p>
-              <ul class="wf-parts">
-                <li><b>title:</b> the <a href="#wf-casename">case name</a>, with no spaces. The tracker takes the case name from the run script's <code>create_newcase --case</code>, so the title is only a label until the run script is on the branch;</li>
-                <li><b>variant label:</b> the ensemble member, e.g. <code>r1i1p1f1</code>. The case's experiment comes from the <a href="#wf-script">directory of its run script</a>, not from a label;</li>
-                <li><b>assignees:</b> whoever runs it, shown as the run's owner; with several, all of them are shown;</li>
-                <li><b><code class="wf-labelname">completed</code>:</b> add this label when the run has finished;</li>
-                <li><b><code class="wf-labelname">test</code>:</b> add this label to a case that is not a CMIP7 run, to leave it out;</li>
-                <li><b><code class="wf-labelname">esgf</code>:</b> add this label when the data is on ESGF;</li>
-                <li><b>continuing a simulation in a new case:</b> give the new issue the same variant label, and put its run script in the same experiment directory. Its run script's <code>RUN_REFCASE</code> is the earlier case. The tracker reads the two as one simulation and takes its progress from the later model date, as with #2 and #11;</li>
-                <li><b>another member of the ensemble:</b> give it its own variant, e.g. <code>r2i1p1f1</code>. The run's years done are the mean over the members that have an issue.</li>
-              </ul>
-            </details>
-            <details class="wf-more" id="wf-script">
-              <summary>Archive the run script</summary>
-              <p>Push the case's run script straight to its directory under <a href="https://github.com/NorESMhub/noresm_cmip7_simulations/tree/CMIP7_Runscripts/scripts" target="_blank" rel="noopener"><code>scripts/</code></a> on the <code>CMIP7_Runscripts</code> branch; this needs write access to the repository.</p>
-              <ul class="wf-parts">
-                <li><b>directory:</b> <code>scripts/&lt;MIP&gt;/&lt;experiment&gt;/</code>, e.g. <code>scripts/CMIP/piControl/</code>. The tracker takes the case's experiment from this directory, so it must be spelt as in the tracker; a run script anywhere else stops the progress script. A case that is not a CMIP7 run, whose issue has the <code class="wf-labelname">test</code> label, goes in <code>scripts/test/</code>;</li>
-                <li><b>name:</b> <code>issue.experiment.resolution.beta.variant.date.sh</code>. The progress script finds the case's script by the issue number it starts with, so no other script may start with it:
-                  <ul>
-                    <li>the experiment from its directory, the variant from the issue's label, the rest from the case name, e.g. <code>020.historical.LM.beta29a.r2i1p1f1.20261113.sh</code> for <code>NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113</code>;</li>
-                  </ul></li>
-                <li><b>push:</b> in a clone of the repository,
-                  <ul>
-                    <li><code>git switch CMIP7_Runscripts</code> and <code>git pull</code>;</li>
-                    <li>copy the script into its directory under its name;</li>
-                    <li><code>git add</code> the script;</li>
-                    <li><code>git commit</code> with the message:
-                      <ul>
-                        <li><code>Run script for #&lt;case issue&gt;</code>, e.g. <code>Run script for #11</code>. Naming the issue makes GitHub list the commit on it. Don't use <code>Closes #11</code> or <code>Fixes #11</code>, as those close the issue;</li>
-                      </ul></li>
-                    <li><code>git push</code>;</li>
-                  </ul></li>
-                <li><b>tracker:</b> after the next run of the progress script, the tracker links the script after the case's issue, as <a class="script-chip">sh</a>.</li>
-              </ul>
-            </details></li>
-        </ul>
-      </div>
-
-      <div class="wf-phase">
-        <ul class="wf-steps">
-          <li id="wf-runstep">
-            <details class="wf-more" id="wf-run">
-              <summary>How the run is done and tracked</summary>
-              <p>The progress script reads the run's Status and Progress on NIRD.</p>
-              <p>Create and build the case. On Olivia and Betzy, cases go in <code>/cluster/projects/nn9560k/$USER</code>, each in a directory named after the case: <code>/cluster/projects/nn9560k/$USER/&lt;case&gt;</code>.</p>
-              <p>Copy the output to NIRD by hand with rsync while the run is going. The progress script reads the years done from the atmosphere history files copied there, and the tracker shows them in the Progress column and sets the Status to In progress. To set it to Completed, add the <code class="wf-labelname">completed</code> label to its issue.</p>
-              <div class="wf-decide"><b>To decide:</b>
-                <ul>
-                  <li>how often to write restarts (every 5 or 10 years?);</li>
-                  <li>how to log what was run (code version and settings);</li>
-                  <li>whether the case directory is archived on NIRD too;</li>
-                  <li>which files are removed (for example intermediate restart files).</li>
-                </ul></div>
-            </details></li>
-        </ul>
-      </div>
-
-      <div class="wf-phase">
-        <details class="wf-more">
-        <summary>The CMORization steps</summary>
-        <ul class="wf-steps">
-          <li id="wf-cmorissue"><div class="wf-title">Make the CMORization issue</div>
-            <p>Once the simulation has finished, open an issue in <a href="https://github.com/NorESMhub/CMIP7_CMOR-Publish/issues" target="_blank" rel="noopener">NorESMhub/CMIP7_CMOR-Publish</a> from its template, which is like the CMIP6 one, and label it <code class="wf-labelname">cmorization</code>. The repository's other labels are <code class="wf-labelname">publication</code>, <code class="wf-labelname">archive</code>, <code class="wf-labelname">cmor_bug</code>, <code class="wf-labelname">publication_bug</code> and <code class="wf-labelname">retract</code>.</p>
-            <p>Name each case the issue CMORizes by its case name, e.g. <code>NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113</code>, as the template asks. The progress script finds the CMORization issues that name a case, and the tracker links each after the case's issue as <a class="script-chip cmor-chip">cmor</a>. Clicking a case's chip in the cmip7prep or cmor4cmip7 column shows the CMORization issue and its cmor tag version too.</p>
-            <div class="wf-decide"><b>To decide:</b> how urgency is shown.</div></li>
-          <li id="wf-cmoratm"><div class="wf-title">CMORize the atmosphere, land, sea ice and land ice using cmip7-prep</div>
-            <p>The CMORized output goes in <code>/nird/datapeak/NS9560K/noresm3/cmip7prep/$CASE</code>. The tracker's cmip7prep column shows it as follows:</p>
-            <ul class="wf-parts">
-              <li><b>where:</b> the progress script reads the case's own directory in <code>cmip7prep/</code>, not the ones below it;</li>
-              <li><b>which issue:</b> each case has its own directory in <code>cmip7prep/</code>, named after the case, so everything in it belongs to that case's issue. piControl's #2 can be done while #11 is not;</li>
-              <li><b>years:</b> cmip7-prep makes <code>logs/&lt;first&gt;-&lt;last&gt;/</code> when it starts a set of years, and writes <code>completed_steps_&lt;first&gt;-&lt;last&gt;.json</code> as the set's steps finish. A run without <code>--years</code> is one set, covering the years its output has so far. A set counts once it has finished every <code>cmor-</code> step that any of the simulation's sets has run, so a set where one realm failed doesn't count, even if that realm failed in every set. The chip shows the years of the sets that count, e.g. <code>#002 1–50</code>;</li>
-              <li><b>no set counts yet:</b> the chip shows the years of all the sets, including one that has just started;</li>
-              <li><b>validation report:</b> once the case has one, the chip is purple. Clicking it gives the case's years, the years each cmip7-prep run was given, which the report doesn't say, the output directory, a link to the report, which says what is missing or wrong, the CMORization issue and the version directories of its files. cmip7-prep writes it to <code>cmor/validation_reports/</code>, and the progress script copies it next to the tracker;</li>
-              <li><b>no validation report yet:</b> the chip is not filled in, and its panel also shows how far cmip7-prep has got with each set. cmip7-prep writes to a step's log while the step runs, so the panel names the step whose log was written last and when. If that step isn't finished and its log hasn't changed for two hours, the panel says it may have stopped.</li>
-            </ul></li>
-          <li id="wf-cmorocn"><div class="wf-title">CMORize the ocean and ocean biogeochemistry using cmor4cmip7</div>
-            <p>The CMORized output goes in <code>/nird/datapeak/NS9034K/.CMIP7</code>, under the model, experiment, variant and version, e.g. <code>NorESM3-LM/piControl/r1i1p1f1/v20261028</code>. The tracker's cmor4cmip7 column shows it as follows:</p>
-            <ul class="wf-parts">
-              <li><b>where:</b> the progress script reads the simulation's variant directory, named from the case's resolution, experiment and variant, e.g. <code>/nird/datapeak/NS9034K/.CMIP7/NorESM3-LM/piControl/r1i1p1f1</code>, and every version below it. It takes the files whose names have the case's experiment and variant, e.g. <code>_piControl_r1i1p1f1_</code>;</li>
-              <li><b>which issue:</b> the variant directory holds the whole simulation, so every issue with the same experiment and variant shares it. Each file goes to an issue by its years, from the time range in its name, e.g. <code>_185001-185912.nc</code>. An issue covers the years from its run script's <code>RUN_STARTDATE</code> to the year before the next issue's. A simulation with one issue gets all the files;</li>
-              <li><b>years:</b> a year counts once every variable has a file for it. The chip shows the years that count, e.g. <code>#002 1–170</code>, or the years the files cover while no year counts. Clicking it shows the output directory and the version directories the files are in.</li>
-            </ul></li>
-        </ul>
-        <p class="wf-note">cmip7-prep and cmor4cmip7 lay out their output differently. That doesn't matter for publication: esg-prep links both into the structure ESGF needs. The CMORization and publication workflow, and the esg-prep command, will be added here as they are settled.</p>
-        </details>
-      </div>
-
-      <div class="wf-phase">
-        <ul class="wf-steps">
-          <li id="wf-esgf">
-            <details class="wf-more">
-              <summary>Publish the data on ESGF <span class="wf-tag wf-label">label: esgf</span></summary>
-              <p>The ESGF column depends on the label <code class="wf-labelname">esgf</code>: it shows ✓ once the case's issue has it, after the next run of the progress script. Add the label when the data is published.</p>
-              <div class="wf-decide"><b>TODO:</b> what publishing involves.</div>
-            </details></li>
-        </ul>
-      </div>
-    </details>
     <div id="simTables"></div>
   </section>
   </div>
@@ -2498,7 +2505,7 @@
     const hint = document.createElement("p"); hint.className = "sim-index-hint case-controls means-hint";
     simTables.appendChild(hint);
     if (!variables.length){
-      hint.textContent = `No ${realm} global integrals yet. nird_progress.py reads those in the ${realm} list of workflow/global_means.yaml when netCDF4 and yaml are installed.`;
+      hint.textContent = `No ${realm} global integrals yet. nird_progress.py reads those in the ${realm} list of workflow/global_means.yaml when netCDF4, numpy and yaml are installed.`;
       return;
     }
     const v = variables.find(x => x.name === globalMeanName[realm]) || variables[0];

@@ -26,22 +26,8 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_scheduler  # noqa: E402
 
-# netCDF4 reads the CAM and BLOM history files for the global means, and yaml reads the list
-# of variables to plot, GLOBAL_MEANS. They are the only packages outside the standard library,
-# with numpy, which netCDF4 needs, and without either one the global means from the last run
-# are kept.
-try:
-    import netCDF4
-    import numpy
-except ImportError:
-    netCDF4 = None
-try:
-    import yaml
-except ImportError:
-    yaml = None
-
-# The variables whose global annual means the page plots, next to this script.
-GLOBAL_MEANS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "global_means.yaml")
+# The global means are read by global_means.py, next to this script.
+import global_means  # noqa: E402
 
 # Each case's global annual means as read so far, next to progress.json. It is written after
 # each case, so a run that is stopped keeps what it has read, and the next run starts from it.
@@ -74,32 +60,6 @@ CASE_DIR = "/nird/datalake/NS9560K/noresm3/cases/{case}"
 # A case's model date comes from the dated files that fit HIST_PATTERN in HIST_DIR.
 HIST_DIR = CASE_DIR + "/atm/hist"
 HIST_PATTERN = "*.cam.i.*.nc"
-
-# CAM's monthly mean history files, also in HIST_DIR: <case>.cam.h0a.YYYY-MM.nc, or
-# <case>.cam.h0.YYYY-MM.nc. The date is the month the file averages.
-MONTHLY_FILE = re.compile(r"\.cam\.h0a?\.(\d{4})-(\d{2})\.nc$")
-
-# The days in each month of the model's no-leap calendar, which weight each month in its
-# year's mean.
-MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
-
-# A name in the atm list of global_means.yaml: a history variable, or a sum or difference of
-# them such as FSNT-FLNT.
-FORMULA = re.compile(r"\w+(?:[+-]\w+)*")
-
-# BLOM's yearly mean history files: <case>.blom.hy.YYYY.nc in the case's ocn/hist. The date
-# is the year the file averages.
-OCN_HIST_DIR = CASE_DIR + "/ocn/hist"
-YEARLY_OCN_FILE = re.compile(r"\.blom\.hy\.(\d{4})\.nc$")
-
-# The ocean quantities computed from BLOM's diagnostics: the AMOC at 26.5N, the maximum over
-# depth of the overturning stream function mmflxd in the Atlantic, and the volume transport
-# voltr through the Drake Passage. Both are mass fluxes in kg/s, given in Sv with seawater's
-# density.
-RHO_SEAWATER = 1025.0
-AMOC_LAT = 26.5
-AMOC_REGION = "atlantic_arctic_ocean"
-DRAKE_SECTION = "drake_passage"
 
 # Each tool's CMORized output: cmip7-prep's for each case, and cmor4cmip7's for each
 # simulation, shared by all its cases.
@@ -989,38 +949,12 @@ def case_timing(directory):
     return timing, jobs[-1].get("machine", "unknown").lower()
 
 
-def read_global_means(path):
-    """[{name, label, units, realm}]: the variables listed in global_means.yaml, those in its
-    atm list with realm "atm" and those in its ocn list with realm "ocn". Raises Failed if the
-    file can't be read, a variable has no name, or two have the same name."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            listed = yaml.safe_load(f) or {}
-        lists = {realm: listed.get(realm) or [] for realm in ("atm", "ocn")}
-    except (OSError, yaml.YAMLError, AttributeError) as e:
-        raise Failed(f"{path} could not be read: {e}") from e
-    variables = []
-    for realm, entries in lists.items():
-        pattern = FORMULA if realm == "atm" else re.compile(r"\w+")
-        example = "\"- name: TREFHT\" or \"- name: FSNT-FLNT\"" if realm == "atm" else "\"- name: tempga\""
-        for v in entries:
-            if not isinstance(v, dict) or not pattern.fullmatch(str(v.get("name", ""))):
-                raise Failed(f"{path}: each variable in its {realm} list needs a name, as in {example}: {v!r}")
-            variables.append({"name": str(v["name"]), "label": str(v.get("label") or v["name"]),
-                              "units": str(v.get("units") or ""), "realm": realm})
-    names = [v["name"] for v in variables]
-    if len(set(names)) != len(names):
-        raise Failed(f"{path}: a name is listed twice: "
-                     + ", ".join(sorted({n for n in names if names.count(n) > 1})))
-    return variables
-
-
 def save_global_means(path, variables, saved, gid):
     """Writes {"variables": variables, "cases": saved} to path by way of a temporary file, so a
     run that is stopped while writing leaves the last whole file. The page reads it as well as
     progress.json, so its charts fill in as each case is read.
 
-    variables: [{name, label, units}], from global_means.yaml.
+    variables: [{name, label, units, realm}], from global_means.yaml.
     saved: {"<issue> <case>": {name: [[year, mean], ...]}}.
     gid: the group of the directory progress.json is in."""
     tmp = shared_temp(path, gid)
@@ -1032,184 +966,6 @@ def save_global_means(path, variables, saved, gid):
         if os.path.exists(tmp):
             os.remove(tmp)
         raise
-
-
-def formula_terms(name):
-    """[(sign, variable)]: the history variables a name adds or subtracts, e.g. "FSNT-FLNT"
-    gives [(1, "FSNT"), (-1, "FLNT")]."""
-    return [(-1 if sign == "-" else 1, var) for sign, var in re.findall(r"([+-]?)(\w+)", name)]
-
-
-def monthly_global_means(path, names):
-    """{name: global mean} in one monthly CAM history file, each column weighted by its area,
-    from the file's area(ncol). A file with more than one time is averaged over them. A name
-    such as FSNT-FLNT is the sum of its terms' global means, since the mean is linear. A name
-    with a term that is not in the file, or not on (time, ncol), is left out."""
-    with netCDF4.Dataset(path) as nc:
-        area = nc.variables["area"][:]
-        term_means = {}
-
-        def term_mean(term):
-            if term not in term_means:
-                var = nc.variables.get(term)
-                if var is None or var.dimensions[-1:] != ("ncol",) or len(var.dimensions) != 2:
-                    term_means[term] = None
-                else:
-                    column = var[:].reshape(-1, area.size).mean(axis=0)
-                    term_means[term] = float((column * area).sum() / area.sum())
-            return term_means[term]
-
-        means = {}
-        for name in names:
-            parts = [(sign, term_mean(term)) for sign, term in formula_terms(name)]
-            if all(mean is not None for _, mean in parts):
-                means[name] = sum(sign * mean for sign, mean in parts)
-    return means
-
-
-def annual_global_means(directory, names, kept, warn):
-    """{name: [[year, mean], ...]}: each variable's global annual mean for each year that has
-    all twelve monthly history files, each month weighted by its days. A year in kept,
-    {name: {year: mean}} from the last run, is not read again. A year with a file that can't
-    be read is left out, and so is a variable the files don't have; warn(message) is called
-    for each.
-
-    directory: the case's atm/hist directory."""
-    months = {}
-    for name in os.listdir(directory):
-        if m := MONTHLY_FILE.search(name):
-            months.setdefault(int(m.group(1)), {})[int(m.group(2))] = name
-    means = {n: dict(kept.get(n, {})) for n in names}
-    absent = set()
-    for year, files in sorted(months.items()):
-        needed = [n for n in names if year not in means[n] and n not in absent]
-        if not needed or set(files) != set(range(1, 13)):
-            continue
-        totals = {n: [] for n in needed}
-        try:
-            for month, name in files.items():
-                for n, mean in monthly_global_means(os.path.join(directory, name), needed).items():
-                    totals[n].append(MONTH_DAYS[month - 1] * mean)
-        except (OSError, RuntimeError, KeyError, ValueError, IndexError) as e:
-            warn(f"year {year}'s monthly history files could not be read: {e}")
-            continue
-        for n, parts in totals.items():
-            if len(parts) == 12:
-                # Six significant digits, so a small quantity such as a flux keeps its value.
-                means[n][year] = float(f"{sum(parts) / sum(MONTH_DAYS):.6g}")
-            else:
-                absent.add(n)
-    if absent:
-        warn(", ".join(sorted(absent)) + (" is" if len(absent) == 1 else " are")
-             + " not on (time, ncol) in its monthly history files, so left out")
-    return {n: [[y, means[n][y]] for y in sorted(means[n])] for n in names if means[n]}
-
-
-def blom_names(nc, name):
-    """The names in a BLOM name variable, such as region or section, as stripped strings."""
-    values = numpy.ma.getdata(nc.variables[name][:])
-    if values.dtype.kind == "S" and values.ndim == 2:
-        values = netCDF4.chartostring(values)
-    return [(v.decode() if isinstance(v, bytes) else str(v)).strip() for v in numpy.atleast_1d(values)]
-
-
-def amoc_sv(nc):
-    """The AMOC at AMOC_LAT in Sv: the overturning stream function mmflxd in AMOC_REGION,
-    interpolated linearly to the latitude, its maximum over depth, averaged over the file's
-    times."""
-    regions = blom_names(nc, "region")
-    if AMOC_REGION not in regions:
-        raise LookupError(f"the region {AMOC_REGION} is not in mmflxd's regions")
-    var = nc.variables["mmflxd"]
-    dims = var.dimensions
-    psi = numpy.ma.masked_invalid(numpy.ma.take(var[:], regions.index(AMOC_REGION), axis=dims.index("region")))
-    dims = tuple(d for d in dims if d != "region")
-    lat = numpy.asarray(nc.variables["lat"][:], dtype=float)
-    if lat[0] > lat[-1]:
-        lat = lat[::-1]
-        psi = numpy.flip(psi, axis=dims.index("lat"))
-    if not lat[0] <= AMOC_LAT <= lat[-1]:
-        raise LookupError(f"{AMOC_LAT}N is outside mmflxd's latitudes")
-    j = min(int(numpy.searchsorted(lat, AMOC_LAT, side="right")) - 1, lat.size - 2)
-    w = (AMOC_LAT - lat[j]) / (lat[j + 1] - lat[j])
-    axis = dims.index("lat")
-    at_lat = (1 - w) * numpy.ma.take(psi, j, axis=axis) + w * numpy.ma.take(psi, j + 1, axis=axis)
-    dims = tuple(d for d in dims if d != "lat")
-    strength = at_lat.max(axis=dims.index("depth"))
-    if numpy.ma.count(strength) == 0:
-        raise LookupError(f"mmflxd has no values at {AMOC_LAT}N")
-    return float(strength.mean()) / RHO_SEAWATER / 1e6
-
-
-def drake_sv(nc):
-    """The volume transport voltr through DRAKE_SECTION in Sv, averaged over the file's times."""
-    sections = blom_names(nc, "section")
-    if DRAKE_SECTION not in sections:
-        raise LookupError(f"the section {DRAKE_SECTION} is not in voltr's sections")
-    var = nc.variables["voltr"]
-    transport = numpy.ma.take(var[:], sections.index(DRAKE_SECTION), axis=var.dimensions.index("section"))
-    return float(numpy.ma.masked_invalid(transport).mean()) / RHO_SEAWATER / 1e6
-
-
-# The ocean quantities computed from BLOM's diagnostics, by their names in global_means.yaml,
-# with the variable each needs.
-OCN_COMPUTED = {"amoc_26n_sv": ("mmflxd", amoc_sv), "drake_sv": ("voltr", drake_sv)}
-
-
-def yearly_ocean_means(path, names):
-    """({name: value}, {name: why it's left out}) for one yearly BLOM history file. A name is
-    one of OCN_COMPUTED, or a variable on (time), such as BLOM's global average tempga, which is
-    averaged over the file's times."""
-    values, missing = {}, {}
-    with netCDF4.Dataset(path) as nc:
-        for name in names:
-            if name in OCN_COMPUTED:
-                needs, compute = OCN_COMPUTED[name]
-                if needs not in nc.variables:
-                    missing[name] = f"{needs} is not in its yearly history files"
-                    continue
-                try:
-                    values[name] = compute(nc)
-                except LookupError as e:
-                    missing[name] = str(e)
-                continue
-            var = nc.variables.get(name)
-            if var is None or var.dimensions != ("time",):
-                missing[name] = "it is not on (time) in its yearly history files"
-                continue
-            values[name] = float(numpy.ma.masked_invalid(var[:]).mean())
-    return values, missing
-
-
-def annual_ocean_means(directory, names, kept, warn):
-    """{name: [[year, value], ...]}: each ocean quantity for each year that has a yearly BLOM
-    history file. A year in kept, {name: {year: value}} from the last run, is not read again. A
-    year with a file that can't be read is left out, and so is a quantity the files don't have;
-    warn(message) is called for each.
-
-    directory: the case's ocn/hist directory."""
-    years = {}
-    for name in os.listdir(directory):
-        if m := YEARLY_OCN_FILE.search(name):
-            years[int(m.group(1))] = name
-    means = {n: dict(kept.get(n, {})) for n in names}
-    absent = {}
-    for year, name in sorted(years.items()):
-        needed = [n for n in names if year not in means[n] and n not in absent]
-        if not needed:
-            continue
-        try:
-            values, missing = yearly_ocean_means(os.path.join(directory, name), needed)
-        except (OSError, RuntimeError, KeyError, ValueError, IndexError) as e:
-            warn(f"year {year}'s yearly ocean history file could not be read: {e}")
-            continue
-        for n, value in values.items():
-            if numpy.isfinite(value):
-                means[n][year] = float(f"{value:.6g}")
-        absent.update(missing)
-    for n, why in sorted(absent.items()):
-        warn(f"{n} is left out: {why}")
-    return {n: [[y, means[n][y]] for y in sorted(means[n])] for n in names if means[n]}
 
 
 def main():
@@ -1254,20 +1010,20 @@ def main():
             earlier_time = os.path.getmtime(args.out)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         earlier, earlier_time, earlier_variables, earlier_means = {}, None, [], {}
-    # The variables whose global means are plotted, from global_means.yaml. Without netCDF4 or
-    # yaml, the variables and means from the last run are kept.
-    read_means = netCDF4 is not None and yaml is not None
+    # The variables whose global means are plotted, from global_means.yaml. Without the
+    # packages global_means.py needs, the variables and means from the last run are kept.
+    missing = global_means.missing_packages()
+    read_means = not missing
     if read_means:
-        variables = read_global_means(GLOBAL_MEANS)
+        try:
+            variables = global_means.read_variables()
+        except ValueError as e:
+            raise Failed(str(e)) from e
     else:
-        missing = " and ".join(p for p, m in (("netCDF4", netCDF4), ("yaml", yaml)) if m is None)
-        print(f"warning: {missing} can't be imported, so the global means are not read; "
-              "those from the last run are kept")
+        print(f"warning: {' and '.join(missing)} can't be imported, so the global means are not "
+              "read; those from the last run are kept")
         variables = earlier_variables
-    # A variable from a progress.json written before there were ocean ones has no realm.
     names = [v["name"] for v in variables]
-    atm_names = [v["name"] for v in variables if v.get("realm", "atm") == "atm"]
-    ocn_names = [v["name"] for v in variables if v.get("realm") == "ocn"]
 
     # What is written next to progress.json gets the group of its directory, as share() says.
     directory = os.path.dirname(os.path.abspath(args.out))
@@ -1523,30 +1279,13 @@ def main():
                     case["timing"], case["machine"] = timing, machine
             except OSError as e:
                 unreadable(f"its timing files in {timing_dir}", e)
-        # The global annual means, from CAM's monthly history files and BLOM's yearly ones.
-        # Where either can't be read, the years the last run read are kept.
+        # The global annual means, from the case's history files, as global_means.py reads them.
+        # Where they can't be read, the years the last run read are kept.
         kept_means = earlier_means.get((num, name), {})
-        means = {n: [[y, v] for y, v in sorted(kept_means[n].items())] for n in names if kept_means.get(n)}
+        means = global_means.series(kept_means, names)
         if read_means and names and found_dates:
-            def case_warning(message):
-                print(f"warning: #{num} {name}: {message}")
-            for realm_names, directory_of, read, what in (
-                    (atm_names, HIST_DIR, annual_global_means, "its monthly CAM history files"),
-                    (ocn_names, OCN_HIST_DIR, annual_ocean_means, "its yearly BLOM history files")):
-                # A case with no such directory, such as an atmosphere-only one with no ocean,
-                # has none of these.
-                hist = directory_of.format(case=name)
-                if not realm_names or not os.path.isdir(hist):
-                    continue
-                try:
-                    read_now = read(hist, realm_names, kept_means, case_warning)
-                except OSError as e:
-                    unreadable(what, e)
-                    continue
-                for n in realm_names:
-                    means.pop(n, None)
-                means.update(read_now)
-            means = {n: means[n] for n in names if n in means}
+            means = global_means.case_means(CASE_DIR.format(case=name), variables, kept_means,
+                                            lambda message: print(f"warning: #{num} {name}: {message}"))
             # Saved as soon as the case is read, so a run that is stopped keeps them.
             key = f"{num} {name}"
             if means != saved_means.get(key, {}):

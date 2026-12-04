@@ -92,10 +92,11 @@ from GitHub, and what is read from NIRD.
 ### Requirements
 
 - The scripts need Python 3.8 or later and use the Python standard library,
-  except that `nird_progress.py` needs netCDF4 and yaml to read the global
-  means. Without either one it keeps the global means from the last run and
-  says so. On NIRD it is run with the Python of the cmip7-prep environment,
-  which has both.
+  except that `global_means.py` needs netCDF4, numpy and yaml to read the
+  global means. Without any one of them `nird_progress.py` keeps the global
+  means from the last run and says so. On NIRD, `source
+  workflow/setup_nird.sh` loads the modules and activates a Python environment
+  with all three.
 - The scripts are run on NIRD, in the repository's clone at
   `/projects/NS9560K/www/diagnostics/noresm/noresm_cmip7_simulations`.
 - The user running the scripts needs read access to
@@ -115,6 +116,8 @@ from GitHub, and what is read from NIRD.
 | `nird_progress.py` | It reads the GitHub issues and the run scripts, downloads the spreadsheet and builds `index.html` from it with `build_scheduler.py`. It then reads the case directories on NIRD and the CMORization directories, and writes `progress.json`. A case's directory on NIRD that can't be read is left out of that case with a warning, and the script carries on. If GitHub, the spreadsheet or `global_means.yaml` can't be read, or the page can't be built, it updates neither file. | It is run on NIRD whenever the tracker is to be updated: after new output reaches NIRD, or after the spreadsheet changes. The current plan is to run this as a daily cron job on NIRD. |
 | `build_scheduler.py` | It holds the cost table, and the code that builds `index.html` from the spreadsheet and `scheduler_template.html`. | It is not run on its own: `nird_progress.py` uses it to build the page. |
 | `scheduler_template.html` | It holds the web page's layout, text and JavaScript, and becomes `index.html`. Its JavaScript reads `progress.json` and fills in the tracker. | Its JavaScript runs in the browser each time the web page is opened. |
+| `setup_nird.sh` | It loads the modules on NIRD and activates the Python environment that `nird_progress.py` needs. It must be sourced, `source workflow/setup_nird.sh`, so the environment stays in the shell. | Before running `nird_progress.py` on NIRD, in the same shell. |
+| `global_means.py` | It reads `global_means.yaml` and computes a case's global annual values from its history files, with one reader for each realm: `atm` for CAM and `ocn` for BLOM. It doesn't depend on the rest of the tracker, so it can be used on its own, for example from a notebook. | `nird_progress.py` imports it. A new realm, such as land ice, is a reader added to its `REALMS` and a list added to `global_means.yaml`. |
 | `global_means.yaml` | It lists the variables whose global annual values the page plots, in two lists: `atm`, from the CAM history files, where a name can be a sum or difference such as `FSNT-FLNT`, and `ocn`, from the BLOM history files. Each has a name, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
 
 ### `build_scheduler.py`
@@ -161,10 +164,12 @@ changed by editing it there, and the code `nird_progress.py` uses to build
 `nird_progress.py` generates `progress.json`, and then the web page,
 `index.html`, in the same directory. On NIRD it is always run with no
 arguments, as follows. The paths on NIRD that it reads and writes are set at the
-top of the script. It is run with the Python of the cmip7-prep environment,
-which has netCDF4 and yaml, after activating it.
+top of the script. Before it runs, `workflow/setup_nird.sh` is sourced, in the
+same shell, to load the modules and activate the Python environment with
+netCDF4, numpy and yaml.
 
 ```bash
+source workflow/setup_nird.sh
 python3 -I workflow/nird_progress.py
 ```
 
@@ -464,8 +469,10 @@ there.
 #### Global means
 
 The script reads the global annual value of each variable listed in
-`global_means.yaml` for each case. The file has two lists, `atm` and `ocn`, and
-each name may be in only one of them.
+`global_means.yaml` for each case, using `global_means.py`. The file has two
+lists, `atm` and `ocn`, and each name may be in only one of them.
+`nird_progress.py` keeps the years already read and saves each case's values;
+`global_means.py` reads the history files.
 
 The `atm` variables come from CAM's monthly history files in
 `/nird/datalake/NS9560K/noresm3/cases/<case>/atm/hist`, named
