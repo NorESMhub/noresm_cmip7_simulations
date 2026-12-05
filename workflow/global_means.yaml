@@ -78,9 +78,45 @@ ocn:
 # read by its dimensions and units:
 #   thkmask                  the ice-covered area: the cells with ice, times the cell area
 #   on (time), in kg/s       the total, in Gt/yr
+#   on (time), in kg or m2   the total, in Gt or km2
 #   on (time, y1, x1), m/yr  the integral over the grid, times the density of ice, in Gt/yr
 #   on (..., y1, x1)         the mean over the points with values
+# The h0i files have the fluxes without _tavg, as their values at the end of the year rather
+# than the year's average; they come first, since no case writes h0a files yet.
 glc:
+  - name: iareag
+    label: Grounded ice area
+    units: km2
+  - name: iareaf
+    label: Floating ice area
+    units: km2
+  - name: imass
+    label: Ice mass
+    units: Gt
+  - name: imass_above_flotation
+    label: Ice mass above flotation
+    units: Gt
+  - name: total_smb_flux
+    label: Total surface mass balance flux, end of year
+    units: Gt/yr
+  - name: total_bmb_flux
+    label: Total basal mass balance flux, end of year
+    units: Gt/yr
+  - name: total_calving_flux
+    label: Total calving flux, end of year
+    units: Gt/yr
+  - name: total_frontal_melt_flux
+    label: Total frontal melt flux, end of year
+    units: Gt/yr
+  - name: total_forceretreat_flux
+    label: Total forced retreat flux, end of year
+    units: Gt/yr
+  - name: total_rmicecap_flux
+    label: Total ice cap removal flux, end of year
+    units: Gt/yr
+  - name: total_gl_flux
+    label: Total grounding line flux, end of year
+    units: Gt/yr
   - name: thkmask
     label: Ice-covered area
     units: km2

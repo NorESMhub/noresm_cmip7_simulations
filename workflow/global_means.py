@@ -287,6 +287,10 @@ RHO_ICE = 917.0
 SECONDS_PER_YEAR = 365 * 86400
 RATE_UNITS = {"meter/year", "m/yr", "m/year", "m year-1", "m a-1"}
 
+# A total on (time) is given in Gt/yr if it is a flux in kg/s, in Gt if a mass in kg, such as
+# imass, and in km2 if an area in m2, such as iareag; any other as it is.
+GLC_TOTAL_FACTOR = {"kg/s": SECONDS_PER_YEAR / 1e12, "kg": 1e-12, "m2": 1e-6}
+
 # The variable whose value is the ice-covered area, in km2: the cells whose mask has CISM's
 # has-ice bit, GLIDE_MASK_HAS_ICE, set.
 ICE_AREA = "thkmask"
@@ -299,6 +303,7 @@ def glc_value(nc, name):
 
       thkmask                    the ice-covered area in km2
       on (time), in kg/s         the total in Gt/yr, such as total_smb_flux_tavg
+      on (time), in kg or m2     the total in Gt or km2, such as imass or iareag
       on (time)                  its value
       on (time, y1, x1), m/yr    the integral over the grid in Gt/yr, such as acab_applied_tavg
       on (..., y1, x1)           the mean over the points with values, such as thermal_forcing
@@ -319,8 +324,7 @@ def glc_value(nc, name):
         return None
     units = str(getattr(var, "units", "")).strip()
     if dims == ("time",):
-        value = float(data.mean())
-        return value * SECONDS_PER_YEAR / 1e12 if units == "kg/s" else value
+        return float(data.mean()) * GLC_TOTAL_FACTOR.get(units, 1.0)
     if dims == ("time", "y1", "x1") and units in RATE_UNITS:
         per_time = data.reshape(data.shape[0], -1).sum(axis=1)
         return float(per_time.mean()) * cell_area * RHO_ICE / 1e12

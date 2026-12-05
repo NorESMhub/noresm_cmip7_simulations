@@ -531,11 +531,15 @@ The `glc` variables come from Greenland's yearly CISM history files in
 - A name a case's files don't have is skipped without a warning. A case run
   with an older CISM, such as beta32, writes no h0a files, so it has no `_tavg`
   values.
+- So the list starts with what the h0i files have: the ice areas and masses,
+  and the total fluxes without `_tavg`. These fluxes are the values at the end
+  of the year, not the year's average.
 - A variable is read by its dimensions and units:
   - `thkmask` is the ice-covered area in km2: the cells with CISM's has-ice bit
     set, times the cell area.
   - A total on `(time)` in kg/s, such as `total_smb_flux_tavg`, is given in
-    Gt/yr, with a 365-day year.
+    Gt/yr, with a 365-day year. One in kg, such as `imass`, is given in Gt, and
+    one in m2, such as `iareag`, in km2.
   - A rate map on `(time, y1, x1)` in m/yr of ice, such as
     `acab_applied_tavg`, is integrated over the grid, times the density of ice,
     917 kg/m3, in Gt/yr. The cell area comes from the spacing of `x1` and `y1`.
