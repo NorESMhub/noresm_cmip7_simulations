@@ -749,7 +749,7 @@
                 <ul class="wf-parts">
                 <li><b>compset:</b> the compset's name exactly as in column M of the <a href="https://docs.google.com/spreadsheets/d/1PZQHmOHVENJeCqwSfk4wfp8okQXw60Bv/edit?gid=13331701#gid=13331701" target="_blank" rel="noopener">NorESM3 CMIP7 experiments spreadsheet</a>, e.g. <code>NHistGhgGaxg</code>. NorESM3's compset names start with a capital N;</li>
                 <li><b>resolution:</b> <code>LM</code> or <code>MM</code>, NorESM3's low or medium resolution. The grid depends on the compset: the coupled runs at LM use <code>ne16pg3_tn14_ais8gris4</code>, and AMIP and the other runs that are not fully coupled use other grids. The tracker reads only <code>LM</code> or <code>MM</code>, never the grid;</li>
-                <li><b>version:</b> <code>nor30</code> for noresm3_0_, followed by the beta, e.g. <code>b28</code> for beta28 or <code>b29a</code> for beta29a. <code>beta32</code> in place of <code>nor30b32</code> is read too;</li>
+                <li><b>version:</b> <code>nor30</code> for noresm3_0_, followed by the beta, e.g. <code>b28</code> for beta28 or <code>b29a</code> for beta29a. <code>beta32</code> or <code>noresm3_0_beta32</code> in place of <code>nor30b32</code> is read too, and <code>ne16pg3_tn14_ais8gris4</code> as <code>LM</code>, for the cases already named that way;</li>
                 <li><b>variant:</b> the ensemble member, as in the issue's <a href="#wf-issue">variant label</a>, e.g. <code>r1i1p1f1</code>;</li>
                 <li><b>issue:</b> the number the case's <a href="#wf-issue">GitHub issue</a> will have;</li>
                 <li><b>date:</b> the date the case is made, as YYYYMMDD.</li>

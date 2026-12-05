@@ -270,7 +270,10 @@ Issues with the `test` label are not CMIP7 runs and are left out. An issue's
 title may have only letters, digits, `.`, `-` and `_`. Any other title, such as
 one with a space for a run that is not set up yet, is a note, and the issue is
 left out as soon as the issues are read, before anything from it is used. An issue whose case name is not of the form
-`compset.LM.nor30b28...` or `compset.LM.beta28...` is also left out. The case
+`compset.LM.nor30b28...` or `compset.LM.beta28...` is also left out. The
+grid's name, `ne16pg3_tn14_ais8gris4`, is read as `LM`, and
+`noresm3_0_beta32` as `nor30b32`, for the cases already named that way, such
+as #36. The case
 name is the one the issue's run script gives `create_newcase --case`, not the
 issue's title. A new case's name starts with its
 compset's name exactly as the spreadsheet gives it, with a capital N, such as

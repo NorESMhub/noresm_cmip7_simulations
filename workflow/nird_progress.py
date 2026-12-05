@@ -78,9 +78,10 @@ TITLE_CHARACTERS = re.compile(r"[A-Za-z0-9._-]+")
 # the variant, N2xCO2GhgGaxg.LM.nor30b28.014.20261106. The beta may end in a letter: nor30b29a.
 # The compset's case is not checked, so the older names with a small n, such as
 # n1850GHGGaxg.LM.nor30b28.011.20261102, are read too. The version may also be written beta and
-# the beta, as in NScen7mGhgGaxg.LM.beta32.r1i1p1f1.037.20261202. Either way, the second group is
-# the beta's number, such as 29a.
-TITLE = re.compile(r"^[A-Za-z0-9-]+\.(LM|MM)\.(?:nor30b|beta)(\d+[a-z]?)\.")
+# the beta, as in NScen7mGhgGaxg.LM.beta32.r1i1p1f1.037.20261202, or noresm3_0_beta and the beta.
+# The first group is the resolution, a key of RESOLUTION, and the second the beta's number, such
+# as 29a.
+TITLE = re.compile(r"^[A-Za-z0-9-]+\.(LM|MM|ne16pg3_tn14_ais8gris4)\.(?:nor30b|beta|noresm3_0_beta)(\d+[a-z]?)\.")
 
 
 def name_problems(name):
@@ -92,16 +93,20 @@ def name_problems(name):
     problems = []
     if not re.fullmatch(r"[A-Za-z0-9-]+", parts[0]):
         problems.append(f"first part, {parts[0]}, is not a compset name")
-    if parts[1] not in ("LM", "MM"):
+    if parts[1] not in RESOLUTION:
         problems.append(f"second part, {parts[1]}, is not the resolution, LM or MM")
-    if not re.fullmatch(r"(?:nor30b|beta)\d+[a-z]?", parts[2]):
+    if not re.fullmatch(r"(?:nor30b|beta|noresm3_0_beta)\d+[a-z]?", parts[2]):
         problems.append(f"third part, {parts[2]}, is not the version, nor30b or beta and the beta's "
                         "number, such as nor30b32 or beta32")
     return "; and whose ".join(problems) + f". The agreed form is compset.resolution.version.variant.issue.date, such as {TITLE_EXAMPLE}"
 
 
 TITLE_EXAMPLE = "NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113"
-RESOLUTION = {"LM": "LM", "MM": "MM"}
+
+# The resolution each name's second part stands for. The grid's name is read as LM for the
+# cases that were named with it, such as #36,
+# NScen7mEsmGhgGaxg.ne16pg3_tn14_ais8gris4.noresm3_0_beta32.r1i1p1f1.036.20261202.
+RESOLUTION = {"LM": "LM", "MM": "MM", "ne16pg3_tn14_ais8gris4": "LM"}
 
 # YYYY-MM, YYYY-MM-DD or YYYY-MM-DD-SSSSS just before .nc
 DATE = re.compile(r"\.(\d{4})-(\d{2})(?:-(\d{2})(?:-\d{5})?)?\.nc$")
