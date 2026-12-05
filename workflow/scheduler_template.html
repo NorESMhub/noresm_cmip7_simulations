@@ -749,7 +749,7 @@
                 <ul class="wf-parts">
                 <li><b>compset:</b> the compset's name exactly as in column M of the <a href="https://docs.google.com/spreadsheets/d/1PZQHmOHVENJeCqwSfk4wfp8okQXw60Bv/edit?gid=13331701#gid=13331701" target="_blank" rel="noopener">NorESM3 CMIP7 experiments spreadsheet</a>, e.g. <code>NHistGhgGaxg</code>. NorESM3's compset names start with a capital N;</li>
                 <li><b>resolution:</b> <code>LM</code> or <code>MM</code>, NorESM3's low or medium resolution. The grid depends on the compset: the coupled runs at LM use <code>ne16pg3_tn14_ais8gris4</code>, and AMIP and the other runs that are not fully coupled use other grids. The tracker reads only <code>LM</code> or <code>MM</code>, never the grid;</li>
-                <li><b>version:</b> <code>nor30</code> for noresm3_0_, followed by the beta, e.g. <code>b28</code> for beta28 or <code>b29a</code> for beta29a;</li>
+                <li><b>version:</b> <code>nor30</code> for noresm3_0_, followed by the beta, e.g. <code>b28</code> for beta28 or <code>b29a</code> for beta29a. <code>beta32</code> in place of <code>nor30b32</code> is read too;</li>
                 <li><b>variant:</b> the ensemble member, as in the issue's <a href="#wf-issue">variant label</a>, e.g. <code>r1i1p1f1</code>;</li>
                 <li><b>issue:</b> the number the case's <a href="#wf-issue">GitHub issue</a> will have;</li>
                 <li><b>date:</b> the date the case is made, as YYYYMMDD.</li>
@@ -2215,7 +2215,7 @@
     simTables.innerHTML = "";
     simTables.appendChild(viewSwitch());
     if (simView === "case"){ renderCaseView(); return; }
-    if (simView === "atm" || simView === "ocn"){ renderGlobalMeansView(simView); return; }
+    if (["atm", "ocn", "glc"].includes(simView)){ renderGlobalMeansView(simView); return; }
     // Each group's runs, each run as the member rows that are shown.
     const groups = simDisplayGroups()
       .map(g => ({ ...g, runs: g.rows.map(r => memberViews(r).filter(simShown)).filter(vs => vs.length) }))
@@ -2291,16 +2291,16 @@
   }
 
   // The tracker is shown by experiment, a row for each run and member, or by case, a row for
-  // each case issue. The view by case shows only the members that are not completed, until
-  // its checkbox is ticked.
+  // each case issue. The view by case shows every member, and only the current runs, the
+  // members that are not completed, when its checkbox is ticked.
   let simView = "experiment";
-  let showCompletedCases = false;
+  let onlyCurrentCases = false;
 
   function viewSwitch(){
     const bar = document.createElement("div");
     bar.className = "view-switch";
     bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "How the tracker is shown");
-    [["experiment", "By experiment"], ["case", "By case"], ["atm", "Atm global integrals"], ["ocn", "Ocn global integrals"]].forEach(([key, label]) => {
+    [["experiment", "By experiment"], ["case", "By case"], ["atm", "Atm global integrals"], ["ocn", "Ocn global integrals"], ["glc", "Glc global integrals"]].forEach(([key, label]) => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = label;
       b.setAttribute("aria-pressed", String(simView === key));
@@ -2365,14 +2365,14 @@
     const filter = document.createElement("p"); filter.className = "sim-index-hint case-controls";
     filter.append(onlySelected
       ? `Showing the ${selectedCases.size} selected case${selectedCases.size === 1 ? "" : "s"}.`
-      : showCompletedCases
-        ? "Showing the cases of every simulation that has a case issue."
-        : "Showing the cases of the simulations that are not completed.");
+      : onlyCurrentCases
+        ? "Showing the cases of the current runs, the simulations that are not completed."
+        : "Showing the cases of every simulation that has a case issue.");
     if (!onlySelected){
       const label = document.createElement("label"); label.className = "case-filter";
-      const box = document.createElement("input"); box.type = "checkbox"; box.checked = showCompletedCases;
-      box.onchange = () => { showCompletedCases = box.checked; renderSimTable(); };
-      label.append(box, "Show completed simulations");
+      const box = document.createElement("input"); box.type = "checkbox"; box.checked = onlyCurrentCases;
+      box.onchange = () => { onlyCurrentCases = box.checked; renderSimTable(); };
+      label.append(box, "Show only the current runs");
       filter.appendChild(label);
     }
     // Tick cases, then show only those; the button says how many are ticked.
@@ -2406,7 +2406,7 @@
     const experiments = sims.map((row, i) => {
       const run = autoRun(row);
       const members = (run ? run.members : [])
-        .filter(m => onlySelected || showCompletedCases || !m.completed)
+        .filter(m => onlySelected || !onlyCurrentCases || !m.completed)
         .map(m => ({ ...m, shown: m.byCase.map((bc, k) => ({ bc, last: k === m.byCase.length - 1 }))
           .filter(x => !onlySelected || selectedCases.has(x.bc.issue)) }))
         .filter(m => m.shown.length);
@@ -2513,13 +2513,14 @@
 
   // The global annual value of one variable from global_means.yaml for each member: a chart for
   // each section of the view by case, with a line for each member, made of its cases' years.
-  // realm is "atm" or "ocn", the list in global_means.yaml the variables come from; one written
-  // before there were ocean variables has no realm and is an atmosphere one. Only the cases
-  // ticked in the view by case are shown, or every case when none is ticked.
-  const globalMeanName = { atm: null, ocn: null };
+  // realm is "atm", "ocn" or "glc", the list in global_means.yaml the variables come from; one
+  // written before there were ocean variables has no realm and is an atmosphere one. Only the
+  // cases ticked in the view by case are shown, or every case when none is ticked.
+  const globalMeanName = { atm: null, ocn: null, glc: null };
   const REALM_SOURCE = {
     atm: name => `The global annual mean of ${name}, with each column weighted by its area, from each case's monthly CAM history files. `,
     ocn: name => `The annual value of ${name} from each case's yearly BLOM history files. `,
+    glc: name => `The annual value of ${name} for Greenland from each case's ${name.endsWith("_tavg") ? "CISM h0a files of annual averages" : "CISM h0i files, each giving the year before its date"}. Rate maps are integrated over the ice sheet's grid. `,
   };
   function renderGlobalMeansView(realm){
     const variables = ((progressData && progressData.globalMeans) || []).filter(x => (x.realm || "atm") === realm);

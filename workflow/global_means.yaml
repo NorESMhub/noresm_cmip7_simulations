@@ -1,4 +1,4 @@
-# The variables the tracker's Atm global integrals and Ocn global integrals views plot.
+# The variables the tracker's Atm, Ocn and Glc global integrals views plot.
 # nird_progress.py reads each one's global annual value for every year of every case. A variable
 # added here is read for every year of every case on the script's next run, and one removed here
 # is dropped from the page. Each name may be listed only once, in either list.
@@ -70,3 +70,62 @@ ocn:
   - name: amoc_26n_sv
     label: AMOC at 26.5N
     units: Sv
+
+# glc: from Greenland's yearly CISM history files. A name ending in _tavg is read from the annual
+# averages, <case>.cism.gris.h0a.YYYY.nc; any other from the instantaneous files,
+# <case>.cism.gris.h0i.YYYY-01-01.nc, each giving the year before its date. A name a case's files
+# don't have is skipped: only cases whose CISM writes h0a files have the _tavg ones. A name is
+# read by its dimensions and units:
+#   thkmask                  the ice-covered area: the cells with ice, times the cell area
+#   on (time), in kg/s       the total, in Gt/yr
+#   on (time, y1, x1), m/yr  the integral over the grid, times the density of ice, in Gt/yr
+#   on (..., y1, x1)         the mean over the points with values
+glc:
+  - name: thkmask
+    label: Ice-covered area
+    units: km2
+  - name: thermal_forcing
+    label: Ocean thermal forcing
+    units: K
+  - name: acab_applied_tavg
+    label: Applied surface mass balance
+    units: Gt/yr
+  - name: bmlt_applied_tavg
+    label: Applied basal melt
+    units: Gt/yr
+  - name: calving_rate_tavg
+    label: Calving
+    units: Gt/yr
+  - name: melt_rate_tavg
+    label: Frontal melt
+    units: Gt/yr
+  - name: forceretreat_rate_tavg
+    label: Forced retreat
+    units: Gt/yr
+  - name: rmicecap_rate_tavg
+    label: Ice cap removal
+    units: Gt/yr
+  - name: total_smb_flux_tavg
+    label: Total surface mass balance flux
+    units: Gt/yr
+  - name: total_bmb_flux_tavg
+    label: Total basal mass balance flux
+    units: Gt/yr
+  - name: total_calving_flux_tavg
+    label: Total calving flux
+    units: Gt/yr
+  - name: total_frontal_melt_flux_tavg
+    label: Total frontal melt flux
+    units: Gt/yr
+  - name: total_forceretreat_flux_tavg
+    label: Total forced retreat flux
+    units: Gt/yr
+  - name: total_rmicecap_flux_tavg
+    label: Total ice cap removal flux
+    units: Gt/yr
+  - name: total_gl_flux_tavg
+    label: Total grounding line flux
+    units: Gt/yr
+  - name: total_smb_cpl_flux_tavg
+    label: Total coupled surface mass balance flux
+    units: Gt/yr

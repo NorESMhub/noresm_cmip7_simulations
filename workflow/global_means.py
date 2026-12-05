@@ -7,6 +7,9 @@ realm in REALMS. Each realm reads its own history files in a case's directory:
        area, and each month by its days.
   ocn  BLOM's yearly files, <case>.blom.hy.YYYY.nc in ocn/hist: BLOM's own global averages,
        and quantities computed from its diagnostics, such as the AMOC at 26.5N.
+  glc  CISM's yearly files for Greenland in glc/hist, <case>.cism.gris.h0a.YYYY.nc for the time
+       averages and <case>.cism.gris.h0i.YYYY-01-01.nc for the rest: its totals, its rate maps
+       integrated over the grid, the ice-covered area, and other maps averaged.
 
 A case's values are {name: [[year, value], ...]}, to each realm's significant figures. Years
 read before can be passed in, and are not read again, unless they were kept to fewer figures.
@@ -258,6 +261,137 @@ def annual_ocn_means(directory, names, kept, warn):
     return {n: [[y, means[n][y]] for y in sorted(means[n])] for n in names if means[n]}
 
 
+# Land ice: CISM's yearly history files for Greenland, in two streams. A variable whose name ends
+# in _tavg, such as acab_applied_tavg, is in the annual averages, <case>.cism.gris.h0a.YYYY.nc,
+# named by the year they average. Any other is in the instantaneous files,
+# <case>.cism.gris.h0i.YYYY-01-01.nc, written on 1 January at the end of the year before. CISM
+# also writes an h0i file when a run starts, with no time_period_freq attribute, which ends no
+# year.
+ICE_SHEET = "gris"
+GLC_FILES = {"h0a": (re.compile(r"\.cism[^.]*\." + ICE_SHEET + r"\.h0a\.(\d{4,})\.nc$"), 0),
+             "h0i": (re.compile(r"\.cism[^.]*\." + ICE_SHEET + r"\.h0i\.(\d{4,})-01-01\.nc$"), -1)}
+
+
+def glc_stream(name):
+    """The CISM history stream with a variable: h0a for a time average, h0i for any other."""
+    return "h0a" if name.endswith("_tavg") else "h0i"
+
+# The significant figures land ice's values are kept to. The ice-covered area is about 1.7e6 km2
+# and changes by a few grid cells of 16 km2 from year to year.
+GLC_DIGITS = 8
+
+# A rate map in m/yr of ice is integrated over the grid to a mass flux in Gt/yr with the density
+# of ice, CESM's SHR_CONST_RHOICE; a total in kg/s is given in Gt/yr too. The model's calendar
+# has no leap years.
+RHO_ICE = 917.0
+SECONDS_PER_YEAR = 365 * 86400
+RATE_UNITS = {"meter/year", "m/yr", "m/year", "m year-1", "m a-1"}
+
+# The variable whose value is the ice-covered area, in km2: the cells whose mask has CISM's
+# has-ice bit, GLIDE_MASK_HAS_ICE, set.
+ICE_AREA = "thkmask"
+GLIDE_MASK_HAS_ICE = 1
+
+
+def glc_value(nc, name):
+    """One CISM variable's value in an open history file, averaged over the file's times, or
+    None if the variable has no values. By the variable's dimensions and units:
+
+      thkmask                    the ice-covered area in km2
+      on (time), in kg/s         the total in Gt/yr, such as total_smb_flux_tavg
+      on (time)                  its value
+      on (time, y1, x1), m/yr    the integral over the grid in Gt/yr, such as acab_applied_tavg
+      on (..., y1, x1)           the mean over the points with values, such as thermal_forcing
+
+    Raises LookupError for a variable on other dimensions."""
+    var = nc.variables[name]
+    dims = var.dimensions
+    if dims[-2:] == ("y1", "x1"):
+        x = numpy.asarray(nc.variables["x1"][:], dtype=float)
+        y = numpy.asarray(nc.variables["y1"][:], dtype=float)
+        cell_area = abs(x[1] - x[0]) * abs(y[1] - y[0])
+    if name == ICE_AREA and dims[-2:] == ("y1", "x1"):
+        mask = numpy.ma.filled(var[:], 0).astype(int)
+        cells = ((mask & GLIDE_MASK_HAS_ICE) != 0).reshape(-1, mask.shape[-2] * mask.shape[-1]).sum(axis=1)
+        return float(cells.mean()) * cell_area / 1e6
+    data = numpy.ma.masked_invalid(numpy.ma.asarray(var[:], dtype=float))
+    if numpy.ma.count(data) == 0:
+        return None
+    units = str(getattr(var, "units", "")).strip()
+    if dims == ("time",):
+        value = float(data.mean())
+        return value * SECONDS_PER_YEAR / 1e12 if units == "kg/s" else value
+    if dims == ("time", "y1", "x1") and units in RATE_UNITS:
+        per_time = data.reshape(data.shape[0], -1).sum(axis=1)
+        return float(per_time.mean()) * cell_area * RHO_ICE / 1e12
+    if dims[-2:] == ("y1", "x1"):
+        return float(data.mean())
+    raise LookupError(f"it is on ({', '.join(dims)}), not on (time) or a grid (y1, x1)")
+
+
+def yearly_glc_values(path, names, stream, first):
+    """({name: value}, {name: why it's left out}) for one CISM history file of the stream, h0a
+    or h0i, or None if it is the h0i file CISM writes when a run starts. The reason is None for
+    a variable that is not in the file, since CISM writes only the variables a case asks for.
+
+    first: whether it is the case's earliest file of the stream."""
+    values, missing = {}, {}
+    with netCDF4.Dataset(path) as nc:
+        if stream == "h0i" and first and "time_period_freq" not in nc.ncattrs():
+            return None
+        for name in names:
+            if name not in nc.variables:
+                missing[name] = None
+                continue
+            try:
+                value = glc_value(nc, name)
+            except LookupError as e:
+                missing[name] = str(e)
+                continue
+            if value is not None:
+                values[name] = value
+    return values, missing
+
+
+def annual_glc_means(directory, names, kept, warn):
+    """{name: [[year, value], ...]}: each land-ice quantity for each year that has a CISM history
+    file of its stream, glc_stream(name). A year in kept, {name: {year: value}} from the last
+    run, is not read again. A year with a file that can't be read is left out, and so is a
+    quantity the files don't have; warn(message) is called for each. A stream with no files,
+    such as h0a in a case that writes no time averages, gives nothing.
+
+    directory: the case's glc/hist directory."""
+    files = {stream: {} for stream in GLC_FILES}
+    for name in os.listdir(directory):
+        for stream, (pattern, offset) in GLC_FILES.items():
+            if m := pattern.search(name):
+                files[stream][int(m.group(1)) + offset] = name
+    means = {n: dict(kept.get(n, {})) for n in names}
+    absent = {}
+    for stream, years in files.items():
+        for year, name in sorted(years.items()):
+            needed = [n for n in names if glc_stream(n) == stream and year not in means[n]
+                      and n not in absent]
+            if not needed:
+                continue
+            try:
+                read = yearly_glc_values(os.path.join(directory, name), needed, stream, year == min(years))
+            except (OSError, RuntimeError, KeyError, ValueError, IndexError) as e:
+                warn(f"year {year}'s CISM {stream} file could not be read: {e}")
+                continue
+            if read is None:
+                continue
+            values, missing = read
+            for n, value in values.items():
+                if numpy.isfinite(value):
+                    means[n][year] = float(f"{value:.{GLC_DIGITS}g}")
+            absent.update(missing)
+    for n, why in sorted(absent.items()):
+        if why:
+            warn(f"{n} is left out: {why}")
+    return {n: [[y, means[n][y]] for y in sorted(means[n])] for n in names if means[n]}
+
+
 # Each realm, by its list's name in global_means.yaml.
 #   hist:    its history directory in a case's directory
 #   read:    read(directory, names, kept, warn) gives {name: [[year, value], ...]}
@@ -271,6 +405,8 @@ REALMS = {
                  '"- name: TREFHT" or "- name: FSNT-FLNT"', ATM_DIGITS),
     "ocn": Realm("ocn/hist", annual_ocn_means, "its yearly BLOM history files", re.compile(r"\w+"),
                  '"- name: tempga"', OCN_DIGITS),
+    "glc": Realm("glc/hist", annual_glc_means, "its yearly CISM history files", re.compile(r"\w+"),
+                 '"- name: total_smb_flux_tavg"', GLC_DIGITS),
 }
 
 # The significant figures of values saved before each realm's were recorded.
@@ -331,7 +467,7 @@ def case_means(case_dir, variables, kept, warn):
     atmosphere-only case, or whose files can't be listed, keeps the years in kept;
     warn(message) is called for files that can't be read.
 
-    case_dir: the case's directory, holding atm/hist and ocn/hist.
+    case_dir: the case's directory, holding atm/hist, ocn/hist and glc/hist.
     variables: [{name, realm}], from read_variables(); a variable with no realm is an
     atmosphere one."""
     names = [v["name"] for v in variables]

@@ -77,8 +77,30 @@ TITLE_CHARACTERS = re.compile(r"[A-Za-z0-9._-]+")
 # compset.resolution.version...: NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113, or without
 # the variant, N2xCO2GhgGaxg.LM.nor30b28.014.20261106. The beta may end in a letter: nor30b29a.
 # The compset's case is not checked, so the older names with a small n, such as
-# n1850GHGGaxg.LM.nor30b28.011.20261102, are read too.
-TITLE = re.compile(r"^[A-Za-z0-9-]+\.(LM|MM)\.nor30(b\d+[a-z]?)\.")
+# n1850GHGGaxg.LM.nor30b28.011.20261102, are read too. The version may also be written beta and
+# the beta, as in NScen7mGhgGaxg.LM.beta32.r1i1p1f1.037.20261202. Either way, the second group is
+# the beta's number, such as 29a.
+TITLE = re.compile(r"^[A-Za-z0-9-]+\.(LM|MM)\.(?:nor30b|beta)(\d+[a-z]?)\.")
+
+
+def name_problems(name):
+    """What keeps a case name from matching TITLE, such as "second part, ne16pg3_tn14, is not LM
+    or MM", for the message when a case is left out."""
+    parts = name.split(".")
+    if len(parts) < 4:
+        return f"parts are not compset.resolution.version.…, such as {TITLE_EXAMPLE}"
+    problems = []
+    if not re.fullmatch(r"[A-Za-z0-9-]+", parts[0]):
+        problems.append(f"first part, {parts[0]}, is not a compset name")
+    if parts[1] not in ("LM", "MM"):
+        problems.append(f"second part, {parts[1]}, is not the resolution, LM or MM")
+    if not re.fullmatch(r"(?:nor30b|beta)\d+[a-z]?", parts[2]):
+        problems.append(f"third part, {parts[2]}, is not the version, nor30b or beta and the beta's "
+                        "number, such as nor30b32 or beta32")
+    return "; and whose ".join(problems) + f". The agreed form is compset.resolution.version.variant.issue.date, such as {TITLE_EXAMPLE}"
+
+
+TITLE_EXAMPLE = "NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113"
 RESOLUTION = {"LM": "LM", "MM": "MM"}
 
 # YYYY-MM, YYYY-MM-DD or YYYY-MM-DD-SSSSS just before .nc
@@ -1176,9 +1198,8 @@ def main():
     for issue, num, title, labels, script, text, name, experiment, notes in tracked:
         m = TITLE.match(name)
         if not m:
-            reason = (f"case name not in the agreed form: its run script names it {name}, but a case "
-                      "name starts compset.resolution.version, with LM or MM and nor30 and the beta, "
-                      "e.g. NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113")
+            reason = (f"case name not in the agreed form: the run script {script} names the case "
+                      f"{name}, whose {name_problems(name)}. The issue's title is not used for this")
             skipped.append({"issue": num, "title": title, "reason": reason})
             print(f"#{num} {title}: skipped, {reason}")
             continue
@@ -1189,7 +1210,7 @@ def main():
         # completed or on ESGF.
         variant = next((l for l in labels if VARIANT.match(l)), None)
         case = {"issue": num, "case": name, "resolution": RESOLUTION[m.group(1)],
-                "version": m.group(2), "experiment": experiment, "owner": ", ".join(people),
+                "version": "b" + m.group(2), "experiment": experiment, "owner": ", ".join(people),
                 "labels": labels, "completed": "completed" in labels}
         if variant:
             case["variant"] = variant

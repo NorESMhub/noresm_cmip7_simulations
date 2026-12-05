@@ -117,8 +117,8 @@ from GitHub, and what is read from NIRD.
 | `build_scheduler.py` | It holds the cost table, and the code that builds `index.html` from the spreadsheet and `scheduler_template.html`. | It is not run on its own: `nird_progress.py` uses it to build the page. |
 | `scheduler_template.html` | It holds the web page's layout, text and JavaScript, and becomes `index.html`. Its JavaScript reads `progress.json` and fills in the tracker. | Its JavaScript runs in the browser each time the web page is opened. |
 | `setup_nird.sh` | It loads the modules on NIRD and activates the Python environment that `nird_progress.py` needs. It must be sourced, `source workflow/setup_nird.sh`, so the environment stays in the shell. | Before running `nird_progress.py` on NIRD, in the same shell. |
-| `global_means.py` | It reads `global_means.yaml` and computes a case's global annual values from its history files, with one reader for each realm: `atm` for CAM and `ocn` for BLOM. It doesn't depend on the rest of the tracker, so it can be used on its own, for example from a notebook. | `nird_progress.py` imports it. A new realm, such as land ice, is a reader added to its `REALMS` and a list added to `global_means.yaml`. |
-| `global_means.yaml` | It lists the variables whose global annual values the page plots, in two lists: `atm`, from the CAM history files, where a name can be a sum or difference such as `FSNT-FLNT`, and `ocn`, from the BLOM history files. Each has a name, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
+| `global_means.py` | It reads `global_means.yaml` and computes a case's global annual values from its history files, with one reader for each realm: `atm` for CAM, `ocn` for BLOM and `glc` for CISM. It doesn't depend on the rest of the tracker, so it can be used on its own, for example from a notebook. | `nird_progress.py` imports it. A new realm is a reader added to its `REALMS` and a list added to `global_means.yaml`. |
+| `global_means.yaml` | It lists the variables whose global annual values the page plots, in three lists: `atm`, from the CAM history files, where a name can be a sum or difference such as `FSNT-FLNT`, `ocn`, from the BLOM history files, and `glc`, from Greenland's CISM history files. Each has a name, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
 
 ### `build_scheduler.py`
 
@@ -270,7 +270,9 @@ Issues with the `test` label are not CMIP7 runs and are left out. An issue's
 title may have only letters, digits, `.`, `-` and `_`. Any other title, such as
 one with a space for a run that is not set up yet, is a note, and the issue is
 left out as soon as the issues are read, before anything from it is used. An issue whose case name is not of the form
-`compset.LM.nor30b28...` is also left out. A new case's name starts with its
+`compset.LM.nor30b28...` or `compset.LM.beta28...` is also left out. The case
+name is the one the issue's run script gives `create_newcase --case`, not the
+issue's title. A new case's name starts with its
 compset's name exactly as the spreadsheet gives it, with a capital N, such as
 `NHistGhgGaxg.LM.nor30b29a.r2i1p1f1.020.20261113`. The cases made before the
 compset names were settled, such as #2, start with a small n; the script reads
@@ -472,8 +474,8 @@ there.
 #### Global means
 
 The script reads the global annual value of each variable listed in
-`global_means.yaml` for each case, using `global_means.py`. The file has two
-lists, `atm` and `ocn`, and each name may be in only one of them.
+`global_means.yaml` for each case, using `global_means.py`. The file has three
+lists, `atm`, `ocn` and `glc`, and each name may be in only one of them.
 `nird_progress.py` keeps the years already read and saves each case's values;
 `global_means.py` reads the history files.
 
@@ -511,14 +513,42 @@ The `ocn` variables come from BLOM's yearly history files in
 - A case with no `ocn/hist` directory, such as an atmosphere-only one, has no
   ocean values.
 
-For both:
+The `glc` variables come from Greenland's yearly CISM history files in
+`/nird/datalake/NS9560K/noresm3/cases/<case>/glc/hist`.
+
+- A name ending in `_tavg`, such as `acab_applied_tavg`, is read from the
+  annual averages, `<case>.cism.gris.h0a.YYYY.nc`, named by the year they
+  average. CISM writes these only for the `_tavg` fields a case lists in
+  `esm_history_vars`.
+- Any other name is read from the instantaneous files,
+  `<case>.cism.gris.h0i.YYYY-01-01.nc`. Each is written on 1 January, at the
+  end of the year before, which is the year it gives. CISM also writes one when
+  a run starts, with no `time_period_freq` attribute; it ends no year, and is
+  left out.
+- A name a case's files don't have is skipped without a warning. A case run
+  with an older CISM, such as beta32, writes no h0a files, so it has no `_tavg`
+  values.
+- A variable is read by its dimensions and units:
+  - `thkmask` is the ice-covered area in km2: the cells with CISM's has-ice bit
+    set, times the cell area.
+  - A total on `(time)` in kg/s, such as `total_smb_flux_tavg`, is given in
+    Gt/yr, with a 365-day year.
+  - A rate map on `(time, y1, x1)` in m/yr of ice, such as
+    `acab_applied_tavg`, is integrated over the grid, times the density of ice,
+    917 kg/m3, in Gt/yr. The cell area comes from the spacing of `x1` and `y1`.
+    On a beta32 file, `acab_applied` integrated this way matches
+    `total_smb_flux` to six figures.
+  - Any other map, such as `thermal_forcing`, is the mean over the points with
+    values.
+
+For all three:
 
 - The case's values are recorded as `globalMeans`, `{name: [[year, value],
-  ...]}`. The atmosphere's are kept to six significant figures and the ocean's
-  to eight, since the global mean salinity, about 34.71 g/kg, changes by about
-  0.00001 g/kg from year to year. The variables, with their labels, units and
-  realm, `atm` or `ocn`, are recorded once as `globalMeans` at the top of
-  `progress.json`.
+  ...]}`. The atmosphere's are kept to six significant figures, and the
+  ocean's and land ice's to eight, since the global mean salinity, about
+  34.71 g/kg, changes by about 0.00001 g/kg from year to year. The variables,
+  with their labels, units and realm, `atm`, `ocn` or `glc`, are recorded once
+  as `globalMeans` at the top of `progress.json`.
 - The figures each realm is kept to are recorded with the values, as
   `globalMeansDigits` in `progress.json` and `digits` in `global_means.json`.
   Values kept to fewer figures than `global_means.py` keeps now are read again
@@ -573,8 +603,8 @@ above the tables shows every run in the plan.
   that case in the Issues column.
 - A switch above the tables shows the tracker by experiment, a row for each run
   and member, by case, a row for each case issue, or as charts of the
-  atmosphere's or the ocean's global annual values: Atm global integrals and
-  Ocn global integrals.
+  atmosphere's, the ocean's or Greenland's annual values: Atm global
+  integrals, Ocn global integrals and Glc global integrals.
 - The view by case has a section for each kind of experiment, found by the
   experiment's name. A section is shown only when it has cases to show.
   - piControl, for names with `piControl`
@@ -613,8 +643,8 @@ above the tables shows every run in the plan.
     the ticked cases, completed or not, under their sections, and "Show all
     cases" goes back. The selection is kept while the page is open, not when it
     is opened again.
-- The Atm global integrals and Ocn global integrals views each plot each
-  member's global annual value of one of the variables in the `atm` or `ocn`
+- The Atm, Ocn and Glc global integrals views each plot each member's
+  annual value of one of the variables in the `atm`, `ocn` or `glc`
   list of `global_means.yaml`, chosen from a list, by model year. Each view
   remembers its own choice while the page is open.
   - Each has a chart for each section of the view by case, with a line for each
