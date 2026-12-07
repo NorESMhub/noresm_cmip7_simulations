@@ -624,7 +624,9 @@
   .case-filter{ margin-left: 10px; font-size: 12px; color: var(--text-secondary); }
   .case-filter input{ vertical-align: -2px; margin-right: 4px; }
   /* The view by case: a row for each case, with an experiment's cases together. */
-  #simTables table.case-table{ min-width: 960px; }
+  /* No wider than the fixed columns and the longest case name, so the case name does not take
+     up the rest of a wide screen. */
+  #simTables table.case-table{ min-width: 960px; max-width: 1230px; }
   #simTables table.case-table td{ white-space: nowrap; }
   #simTables table.case-table tr.exp-first > td{ border-top: 2px solid var(--text-secondary); }
   /* A line above each member's first case, and none between its cases in the Experiment and
@@ -642,7 +644,7 @@
   #simTables table.case-table tr:not(:last-child) > td.case-member{ border-bottom: none; }
   #simTables table.case-table td.case-name{ font-family: "JetBrains Mono", monospace; font-size: 11px; }
   #simTables table.case-table td.case-progress span{ display: block; line-height: 1.35; }
-  #simTables table.case-table td.case-exp{ font-weight: 600; white-space: normal; }
+  #simTables table.case-table td.case-exp{ font-weight: 600; }
   /* The member's planned last year goes under the case's years. */
   #simTables table.case-table .planned{ display: block; line-height: 1.35; color: var(--text-muted); }
   #simTables table.case-table td.case-output{ white-space: normal; }
@@ -2342,7 +2344,7 @@
   // The widths in pixels of the tick box, Experiment, Member, Ver., Res., Case name, Setup,
   // Output, Owner, Issue, Years and Progress. The case name has none, so it takes the rest of
   // the table's width, and a name too long for it ends in "…".
-  const CASE_COL_WIDTHS = [30, 96, 66, 48, 40, null, 70, 84, 108, 50, 86, 102];
+  const CASE_COL_WIDTHS = [30, 142, 66, 48, 40, null, 70, 84, 108, 50, 86, 102];
 
   // The cases ticked in the view by case, by issue number, and whether only those are shown.
   // They are kept while the page is open, not when it is opened again.
@@ -2465,10 +2467,14 @@
           cell(i === 0 ? m.variant : "", "case-member");
           cell(c.version || "");
           cell(c.resolution || row.resolution || "");
-          const tdCase = cell("", "case-name", c.case || "");
+          // A case with no directory on NIRD yet has a * for the part only the directory gives,
+          // such as its date; the name is shown without it.
+          const shownName = (c.case || "").replace(/\.\*(?=\.|$)/g, "").replace(/\*/g, "");
+          const tdCase = cell("", "case-name", (c.case || "").includes("*")
+            ? `${shownName}: no directory on NIRD yet, so the rest of the name, such as its date, is not known` : c.case || "");
           const link = document.createElement("a");
           link.href = `${issuesUrl()}/${bc.issue}`; link.target = "_blank"; link.rel = "noopener";
-          link.textContent = c.case || `#${bc.issue}`;
+          link.textContent = shownName || `#${bc.issue}`;
           tdCase.appendChild(link);
           cell(caseSetup(row));
           const tdOutput = cell("", "case-output");

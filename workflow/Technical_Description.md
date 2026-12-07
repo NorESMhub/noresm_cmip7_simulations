@@ -264,7 +264,8 @@ fits `n1850GHGGaxg.LM.nor30b27.002.20261016`, but not
 `n1850GHGGaxg.LM.nor30b27.002.20261022.oxidtest`, a test made with the same
 script, nor cmip7-prep's older output, `n1850GHGGaxg.LM.nor30b27.002.20261016.cmor`. If
 several directories fit, the latest is used and the script says so. Until the
-case has a directory on NIRD, the unknown part is shown as `*`.
+case has a directory on NIRD, the unknown part is `*` in `progress.json` and
+in the script's output, and the view by case leaves it out of the name.
 
 A directory also fits when it spells the resolution or the version
 differently, as long as the tracker reads them the same: #36's run script
@@ -650,8 +651,8 @@ above the tables shows every run in the plan.
     the member's planned years from its start to that date. A completed case
     shows `completed`.
   - Every column but the case name has a fixed width. The case name takes the
-    rest of the table's width, and a name too long for it ends in `…`. To
-    leave the case name room, the experiment wraps at its hyphens, and the
+    rest of the table's width, up to a table 1230 pixels wide, and a name too
+    long for it ends in `…`. The
     member's planned last year goes under the case's years.
   - The setup is E-driven for an `esm-` experiment, atmosphere only for an
     atmosphere-only one, and C-driven otherwise.
