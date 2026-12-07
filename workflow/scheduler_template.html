@@ -424,32 +424,14 @@
     padding: 1px 5px; border-radius: 999px; line-height: 1.5; white-space: nowrap;
   }
   .status-badge.badge-completed{ background: color-mix(in srgb, var(--series-6) 18%, transparent); color: var(--series-6); }
-  .status-cell{ display:flex; align-items:center; gap:5px; }
-  .status-cell .status-text{ min-width: 84px; font-size: 13px; color: var(--text-secondary); white-space: nowrap; }
-  /* In progress is blue, Waiting yellow and Completed green, as pills so the text stays readable. */
-  .status-cell .status-text.is-inprogress,
-  .status-cell .status-text.is-waiting,
-  .status-cell .status-text.is-completed{ min-width: 0; padding: 1px 8px; border-radius: 9px; font-weight: 600; }
-  .status-cell .status-text.is-completed{ background: color-mix(in srgb, var(--series-6) 18%, transparent); color: color-mix(in srgb, var(--series-6) 80%, var(--text-primary)); }
-  .status-cell .status-text.is-inprogress{ background: color-mix(in srgb, var(--series-1) 32%, transparent); color: color-mix(in srgb, var(--series-1) 60%, var(--text-primary)); }
-  /* An in-progress run's share of years done, as a ring with the percentage inside. */
-  .status-pct{ position: relative; width: 30px; height: 30px; flex: none; display: inline-grid; place-items: center;
-    font-size: 9.5px; font-weight: 700; font-variant-numeric: tabular-nums;
-    color: color-mix(in srgb, var(--series-1) 60%, var(--text-primary)); }
-  .status-pct[hidden]{ display: none; }
-  .status-pct::before{ content: ""; position: absolute; inset: 0; border-radius: 50%;
-    background: conic-gradient(var(--series-1) calc(var(--p, 0) * 1%), color-mix(in srgb, var(--series-1) 22%, transparent) 0);
-    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
-    mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px)); }
-  .status-cell .status-text.is-waiting{ background: color-mix(in srgb, var(--series-4) 28%, transparent); color: color-mix(in srgb, var(--series-4) 45%, var(--text-primary)); }
   .progress-cell{ display:flex; align-items:center; gap:6px; white-space:nowrap; }
   .progress-bar{ width: 56px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--text-muted) 22%, transparent); overflow: hidden; flex: none; }
   .progress-fill{ height: 100%; background: var(--accent); }
   .progress-bar.is-done .progress-fill{ background: var(--series-6); }
   .progress-text{ font-size: 12px; color: var(--text-secondary); }
-  /* In the fixed-width tables the progress text wraps instead of being cut off. */
-  #simTables .progress-cell{ white-space: normal; }
-  #simTables .progress-bar{ flex: none; width: 80px; }
+  /* In the fixed-width tables the progress text goes under the bar and wraps instead of being cut off. */
+  #simTables .progress-cell{ white-space: normal; flex-direction: column; align-items: flex-start; gap: 3px; }
+  #simTables .progress-bar{ flex: none; width: 100%; max-width: 160px; }
   /* The step headings in the bars are compact, so the CMORize columns can be narrow. */
   #simTables tr.sim-group th.step-h{ font-size: 10px; padding-left: 2px; padding-right: 2px; }
   /* A long group name wraps rather than being cut off. */
@@ -514,8 +496,7 @@
   #simTables td.col-parent .parent-chip{ white-space: normal; }
   /* Each case's issue and script chips are a line of their own. */
   #simTables td.col-cases{ white-space: normal; line-height: 1.9; }
-  #simTables td.col-cases .case-pair{ display: block; white-space: nowrap; }
-  #simTables .case-arrow{ color: var(--text-muted); margin: 0 4px 0 0; cursor: default; }
+  #simTables td.col-cases .case-pair{ display: block; white-space: nowrap; }  #simTables .case-arrow{ color: var(--text-muted); margin: 0 4px 0 0; cursor: default; }
   a.case-chip{ text-decoration: none; cursor: pointer; }
   a.case-chip:hover{ text-decoration: underline; }
   /* A case's run script, a small chip after its issue, in the issue's colour. */
@@ -544,11 +525,7 @@
   /* A warning that opens a panel when clicked sits on its own line, like the others. */
   #simTables details.cmor-box.warn-box{ display: block; }
   #simTables details.warn-box .warn-chip{ display: inline-block; cursor: pointer; }
-  #simTables .progress-cell:has(.progress-warn:not([hidden])){ flex-wrap: wrap; }
   .progress-warn{ flex-basis: auto; width: fit-content; max-width: 100%; box-sizing: border-box; font-size: 11px; line-height: 1.4; padding: 1px 6px; border-radius: 8px; background: var(--danger-wash); color: var(--danger); font-weight: 700; white-space: normal; }
-  /* On its own line under the bar and the years done. */
-  #simTables .progress-cell:has(.progress-warn:not([hidden]))::after{ content: ""; order: 1; flex-basis: 100%; }
-  #simTables .progress-cell .progress-warn{ order: 2; }
   .case-chip{ display:inline-block; font-family: "JetBrains Mono", monospace; font-size: 11px; padding: 1px 6px; margin-right: 3px; border-radius: 8px; background: color-mix(in srgb, var(--series-7) 18%, transparent); color: var(--text-primary); cursor: default; }
   .tab-nav{ display:flex; gap:4px; margin: 4px 0 18px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .tab-nav a{ padding: 9px 16px; font-weight: 600; font-size: 14px; color: var(--text-secondary); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -661,18 +638,13 @@
   .case-controls .sim-toggle{ margin-left: 16px; }
   .case-controls .sim-toggle + .sim-toggle{ margin-left: 24px; }
   p.case-controls{ margin-bottom: 10px; }
-  /* Each section in a pale tint of its colour: the heading bar, a band down the left, and its
-     experiments in two shades by turns. */
-  #simTables table.case-table tr.sim-group th{ color: var(--text-primary); background: color-mix(in srgb, var(--sec) 10%, transparent); }
-  #simTables table.case-table tr.sim-group th.sim-group-name{ border-left: 4px solid color-mix(in srgb, var(--sec) 45%, transparent); }
-  #simTables table.case-table td:first-child{ border-left: 4px solid color-mix(in srgb, var(--sec) 45%, transparent); }
-  #simTables table.case-table tr.sec-a > td{ background: color-mix(in srgb, var(--sec) 5%, transparent); }
-  #simTables table.case-table tr.sec-b > td{ background: color-mix(in srgb, var(--sec) 2%, transparent); }
   #simTables table.case-table tr:not(:last-child) > td.case-exp,
   #simTables table.case-table tr:not(:last-child) > td.case-member{ border-bottom: none; }
-  #simTables table.case-table td.case-name{ font-family: "JetBrains Mono", monospace; font-size: 12px; }
-  #simTables table.case-table td.case-exp{ font-weight: 600; }
-  #simTables table.case-table .planned{ color: var(--text-muted); }
+  #simTables table.case-table td.case-name{ font-family: "JetBrains Mono", monospace; font-size: 11px; }
+  #simTables table.case-table td.case-progress span{ display: block; line-height: 1.35; }
+  #simTables table.case-table td.case-exp{ font-weight: 600; white-space: normal; }
+  /* The member's planned last year goes under the case's years. */
+  #simTables table.case-table .planned{ display: block; line-height: 1.35; color: var(--text-muted); }
   #simTables table.case-table td.case-output{ white-space: normal; }
   .output-tag{ display: inline-block; margin-right: 4px; padding: 0 6px; border: 1px solid currentColor; border-radius: 8px; background: color-mix(in srgb, currentColor 16%, transparent); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
   .output-hf{ color: var(--sec-historical); }
@@ -800,9 +772,9 @@
             <li id="wf-runstep">
               <details class="wf-more" id="wf-run">
                 <summary>How the run is done and tracked</summary>
-                <p>The progress script reads the run's Status and Progress on NIRD.</p>
+                <p>The progress script reads the run's Progress on NIRD.</p>
                 <p>Create and build the case. On Olivia and Betzy, cases go in <code>/cluster/projects/nn9560k/$USER</code>, each in a directory named after the case: <code>/cluster/projects/nn9560k/$USER/&lt;case&gt;</code>.</p>
-                <p>Copy the output to NIRD by hand with rsync while the run is going. The progress script reads the years done from the atmosphere history files copied there, and the tracker shows them in the Progress column and sets the Status to In progress. To set it to Completed, add the <code class="wf-labelname">completed</code> label to its issue.</p>
+                <p>Copy the output to NIRD by hand with rsync while the run is going. The progress script reads the years done from the atmosphere history files copied there, and the tracker shows them in the Progress column. To mark the run done, add the <code class="wf-labelname">completed</code> label to its issue.</p>
                 <div class="wf-decide"><b>To decide:</b>
                   <ul>
                     <li>how often to write restarts (every 5 or 10 years?);</li>
@@ -997,7 +969,7 @@
   const cmorIssueUrl = n => `https://github.com/${CMOR_REPO}/issues/${n}`;
   const cmorIssueText = ci => `${CMOR_REPO}#${ci.number}, ${ci.state}; cmor tag version ${ci.tagVersion || "not given"}`;
   const WORKFLOW_STEPS = [
-    { key: "run",       short: "Run",        name: "Run: Status and Progress", phase: "Run", derived: true, cols: 2 },
+    { key: "run",       short: "Run",        name: "Run: Progress", phase: "Run", derived: true },
     { key: "cmoratm",   short: "cmip7prep",  name: "Atmosphere, land, sea ice and land ice CMORized with cmip7-prep", phase: "CMORize", auto: true, range: true },
     { key: "cmorocn",   short: "cmor4cmip7", name: "Ocean and ocean biogeochemistry CMORized with cmor4cmip7", split: true, auto: true, range: true },
     { key: "esgf",      short: "ESGF",       name: "Published on ESGF", phase: "Publish", label: "esgf" },
@@ -1304,7 +1276,6 @@
     if (abs >= 1e3) return (n/1e3).toFixed(1) + "K";
     return Math.round(n).toLocaleString();
   }
-  const STATUS_LABELS = { pending: "Pending", "in-progress": "In progress", completed: "Completed" };
 
   // ---------------- rendering ----------------
   function render(){
@@ -2196,15 +2167,14 @@
       + `<th class="sim-col" title="The run's GitHub issues in NorESMhub/noresm_cmip7_simulations, one per case; hover for the case name">Issues</th>`
       + `<th class="sim-col n">Years</th>`
       + WORKFLOW_STEPS.map(s => s.derived
-          // The run itself: its Status and its Progress, read from NIRD.
-          ? `<th class="step-h step-wide${s.phase ? " phase-start" : ""}" title="The run's status"><a href="#wf-${s.key}">Status</a></th>`
-            + `<th class="step-h step-wide" title="Years done">Progress</th>`
+          // The run itself: its Progress, read from NIRD.
+          ? `<th class="step-h step-wide${s.phase ? " phase-start" : ""}" title="Years done"><a href="#wf-${s.key}">Progress</a></th>`
           : `<th class="step-h${s.phase ? " phase-start" : s.split ? " split-start" : ""}" title="${s.name}${s.label ? ` (label: ${s.label})` : ""}"><a href="#wf-${s.key}">${s.short}</a></th>`).join("");
   }
 
-  // Simulation, Parent, Owner, Issues, Years, then the step columns: Status, Progress,
-  // cmip7prep, cmor4cmip7, ESGF.
-  const SIM_COL_WIDTHS = [14, 10, 7, 13, 5, 13, 14, 10, 10, 4];
+  // Simulation, Parent, Owner, Issues, Years, then the step columns: Progress, cmip7prep,
+  // cmor4cmip7, ESGF.
+  const SIM_COL_WIDTHS = [16, 11, 8, 15, 5, 17, 12, 12, 4];
 
   // The tracker shows only the runs that have a case issue, i.e. those waiting to start, in
   // progress or completed, until the button above the tables is pressed to show every run.
@@ -2327,7 +2297,7 @@
     if (last && !m.completed && length > 0){
       const planned = document.createElement("span");
       planned.className = "planned";
-      planned.textContent = ` (${m.start + length - 1})`;
+      planned.textContent = `(${m.start + length - 1})`;
       planned.title = `The member's planned last year, ${length} years from ${m.start}`;
       td.appendChild(planned);
     }
@@ -2352,8 +2322,27 @@
   ];
   const caseSection = experiment => CASE_SECTIONS.find(s => s.test(String(experiment || "")));
 
-  // The tick box, Experiment, Member, Ver., Res., Case name, Setup, Output, Owner, Issue, Years.
-  const CASE_COL_WIDTHS = [3, 11, 7, 4, 4, 25, 8, 13, 8, 5, 12];
+  // The view by case's Progress cell: the case's latest model date, and under it the share of
+  // the member's planned years from its start to that date, such as "at 2077-01-01" and "55%".
+  function caseProgress(c, m, length){
+    const td = document.createElement("td");
+    td.className = "case-progress";
+    const line = text => td.appendChild(Object.assign(document.createElement("span"), { textContent: text }));
+    if (c.completed){ line("completed"); return td; }
+    if (!c.modelDate){ line("no files yet"); return td; }
+    line(`at ${c.modelDate}`);
+    if (length > 0){
+      const done = Math.max(0, fractionalYear(c.modelDate) - m.start);
+      line(`${Math.min(100, Math.round(done / length * 100))}%`);
+      td.title = `${Math.round(done * 10) / 10} of the member's ${length} years, counted from ${m.start}`;
+    }
+    return td;
+  }
+
+  // The widths in pixels of the tick box, Experiment, Member, Ver., Res., Case name, Setup,
+  // Output, Owner, Issue, Years and Progress. The case name has none, so it takes the rest of
+  // the table's width, and a name too long for it ends in "…".
+  const CASE_COL_WIDTHS = [30, 96, 66, 48, 40, null, 70, 84, 108, 50, 86, 102];
 
   // The cases ticked in the view by case, by issue number, and whether only those are shown.
   // They are kept while the page is open, not when it is opened again.
@@ -2423,12 +2412,13 @@
       simTables.appendChild(none);
       return;
     }
-    const heads = ["Member", "Ver.", "Res.", "Case name", "Setup", "Output", "Owner", "Issue", "Years"];
+    const heads = ["Member", "Ver.", "Res.", "Case name", "Setup", "Output", "Owner", "Issue", "Years", "Progress"];
     const titles = {
       "Ver.": "The NorESM3 beta, from the case name",
       "Setup": "E-driven for an emission-driven experiment, esm-*, and C-driven otherwise",
       "Output": "The output the case writes besides the base output, from its run script's --user-mods-dir: hf for high-frequency output and aerosol for the AeroCom aerosol output",
       "Years": "The model years the case covers. In brackets, the member's planned last year",
+      "Progress": "The latest model date in the case's files on NIRD, and how much of the member's planned years that date reaches",
     };
     groups.forEach(group => {
       const caseCount = group.experiments.reduce((n, e) => n + e.members.reduce((k, m) => k + m.shown.length, 0), 0);
@@ -2445,14 +2435,11 @@
       });
       const wrap = document.createElement("div"); wrap.className = "table-scroll";
       const table = document.createElement("table"); table.className = "data-table sim-table case-table";
-      table.style.setProperty("--sec", `var(--sec-${group.color})`);
-      table.insertAdjacentHTML("afterbegin", "<colgroup>" + CASE_COL_WIDTHS.map(w => `<col style="width:${w}%">`).join("") + "</colgroup>");
+      table.insertAdjacentHTML("afterbegin", "<colgroup>" + CASE_COL_WIDTHS.map(w => w ? `<col style="width:${w}px">` : "<col>").join("") + "</colgroup>");
       const thead = document.createElement("thead"); thead.appendChild(head);
       const tbody = document.createElement("tbody");
       table.append(thead, tbody); wrap.appendChild(table); simTables.appendChild(wrap);
-      // The experiments are in two shades of the section's colour by turns, so each
-      // experiment's cases read as one block.
-      group.experiments.forEach(({ row, members }, n) => {
+      group.experiments.forEach(({ row, members }) => {
         const length = Number(row.years) || 0;
         let firstOfExp = true;
         members.forEach(m => m.shown.forEach(({ bc, last }, i) => {
@@ -2460,7 +2447,6 @@
           const tr = document.createElement("tr");
           if (firstOfExp) tr.classList.add("exp-first");
           if (i === 0) tr.classList.add("case-member-first");
-          tr.classList.add(n % 2 === 0 ? "sec-a" : "sec-b");
           const cell = (text, cls, title) => {
             const td = document.createElement("td");
             if (cls) td.className = cls;
@@ -2504,6 +2490,7 @@
           issueLink.textContent = `#${String(bc.issue).padStart(3, "0")}`;
           tdIssue.appendChild(issueLink);
           tr.appendChild(caseYears(m, bc, last, length));
+          tr.appendChild(caseProgress(c, m, length));
           tbody.appendChild(tr);
           firstOfExp = false;
         }));
@@ -2751,11 +2738,7 @@
 
       if (isRowOff(row)) tr.classList.add("row-disabled");
 
-      const tdStatus = document.createElement("td");
-      const statusWrap = document.createElement("div"); statusWrap.className = "status-cell";
-      // Status and Progress show what progress.json says; nothing here is edited by hand.
-      const statusText = document.createElement("span"); statusText.className = "status-text";
-      const statusPct = document.createElement("span"); statusPct.className = "status-pct";
+      // Progress shows what progress.json says; nothing here is edited by hand.
       function computedPct(){
         const yrs = Math.max(0, Number(row.years) || 0);
         const done = Math.min(yrs, Math.max(0, Number(row.yearsCompleted) || 0));
@@ -2772,13 +2755,13 @@
       progWrap.appendChild(progBar); progWrap.appendChild(progText); progWrap.appendChild(progWarn);
       tdProgress.appendChild(progWrap);
 
-      // One cell per workflow step: the run step is the Status and Progress cells; a range
-      // step shows the years progress.json reports; a labelled step shows a tick once every
-      // member's issue has its label, and how many members have it until then.
+      // One cell per workflow step: the run step is the Progress cell; a range step shows the
+      // years progress.json reports; a labelled step shows a tick once every member's issue
+      // has its label, and how many members have it until then.
       const stepCells = WORKFLOW_STEPS.map(step => {
         if (step.derived){
-          if (step.phase) tdStatus.classList.add("phase-start");
-          return [tdStatus, tdProgress];
+          if (step.phase) tdProgress.classList.add("phase-start");
+          return [tdProgress];
         }
         const td = document.createElement("td");
         td.className = "step-c" + (step.phase ? " phase-start" : step.split ? " split-start" : "");
@@ -2824,23 +2807,13 @@
 
       function updateStatusVisuals(){
         const inProgress = row.status === "in-progress";
-        statusText.textContent = issueOpened(row) ? "Waiting"
-          : STATUS_LABELS[row.status] || row.status;
-        statusPct.hidden = !inProgress;
-        statusPct.textContent = inProgress ? computedPct().toFixed(0) + "%" : "";
-        statusPct.style.setProperty("--p", inProgress ? computedPct().toFixed(1) : 0);
-        statusPct.title = inProgress ? `${row.yearsCompleted} of ${row.years} years done` : "";
-        statusText.className = "status-text" + (issueOpened(row) ? " is-waiting" : inProgress ? " is-inprogress"
-          : row.status === "completed" ? " is-completed" : "");
-        statusText.title = issueOpened(row) ? "This run has a GitHub issue, but NIRD has no model files for it yet"
-          : inProgress ? `${row.yearsCompleted} of ${row.years} years done; ${runningCount(row)} of ${ensembleCount(row)} member${ensembleCount(row) === 1 ? "" : "s"} running` : "";
         const pct = row.status === "completed" ? 100 : inProgress ? computedPct() : 0;
         progFill.style.width = pct + "%";
         // A run nobody has started on has nothing to show.
         progBar.hidden = row.status === "pending" && !issueOpened(row);
         progBar.classList.toggle("is-done", row.status === "completed");
         progText.textContent = row.status === "completed" ? "Done"
-          : inProgress ? `${row.yearsCompleted} of ${row.years}`
+          : inProgress ? `${row.yearsCompleted} of ${row.years} years · ${computedPct().toFixed(0)}%`
           : issueOpened(row) ? "No files on NIRD yet"
           : "";
         const auto = autoRun(row);
@@ -2863,9 +2836,6 @@
         if (row.status === "completed"){ statusBadge.hidden = false; statusBadge.textContent = "✓"; statusBadge.className = "status-badge badge-completed"; statusBadge.title = "Completed — no cost remaining"; }
         else { statusBadge.hidden = true; }
       }
-      statusWrap.appendChild(statusText);
-      statusWrap.appendChild(statusPct);
-      tdStatus.appendChild(statusWrap);
       updateStatusVisuals();
 
       // Owner and cases come from the case issues, through progress.json; each case links to its issue.

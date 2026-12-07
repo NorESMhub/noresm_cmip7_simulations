@@ -81,7 +81,8 @@ TITLE_CHARACTERS = re.compile(r"[A-Za-z0-9._-]+")
 # the beta, as in NScen7mGhgGaxg.LM.beta32.r1i1p1f1.037.20261202, or noresm3_0_beta and the beta.
 # The first group is the resolution, a key of RESOLUTION, and the second the beta's number, such
 # as 29a.
-TITLE = re.compile(r"^[A-Za-z0-9-]+\.(LM|MM|ne16pg3_tn14_ais8gris4)\.(?:nor30b|beta|noresm3_0_beta)(\d+[a-z]?)\.")
+VERSION = r"(?:nor30b|beta|noresm3_0_beta)(\d+[a-z]?)"
+TITLE = re.compile(r"^[A-Za-z0-9-]+\.(LM|MM|ne16pg3_tn14_ais8gris4)\." + VERSION + r"\.")
 
 
 def name_problems(name):
@@ -95,7 +96,7 @@ def name_problems(name):
         problems.append(f"first part, {parts[0]}, is not a compset name")
     if parts[1] not in RESOLUTION:
         problems.append(f"second part, {parts[1]}, is not the resolution, LM or MM")
-    if not re.fullmatch(r"(?:nor30b|beta|noresm3_0_beta)\d+[a-z]?", parts[2]):
+    if not re.fullmatch(VERSION, parts[2]):
         problems.append(f"third part, {parts[2]}, is not the version, nor30b or beta and the beta's "
                         "number, such as nor30b32 or beta32")
     return "; and whose ".join(problems) + f". The agreed form is compset.resolution.version.variant.issue.date, such as {TITLE_EXAMPLE}"
@@ -364,6 +365,99 @@ UNKNOWN = "\0"
 CASE_VARIABLES = ("casename", "CASENAME", "case_name", "CASE_NAME", "case", "CASE")
 
 
+def parameter_operation(value, known, operation, expand):
+    """The value of ${name<operation>} in bash, for the operations a run script may use on a
+    variable:
+      ${noresm_ver##*_}          the value without the longest start that fits *_: beta32
+      ${noresm_ver#*_}           the same with the shortest: 0_beta32
+      ${name%.*} ${name%%.*}     the value without the shortest or longest end that fits
+      ${name/a/b} ${name//a/b}   the first or every part that fits a replaced by b
+      ${name:2} ${name:2:3}      the value from its third character, or three characters of it
+      ${name:-word}              word when the value is empty or not set
+      ${name^^} ${name,,}        the value in capitals or in small letters
+    The value is UNKNOWN for any other operation, and for any operation on a value that is
+    partly UNKNOWN.
+
+    value: the variable's value, with its own variables filled in.
+    known: whether the script sets the variable.
+    operation: what follows the name in the braces, such as ##*_; empty for none.
+    expand: fills in the variables in a pattern or a word."""
+    if not operation:
+        return value if known else UNKNOWN
+    if m := re.fullmatch(r"(:?)([-=+?])(.*)", operation, re.S):
+        word = expand(m.group(3).strip("\"'"))
+        is_set = known and (value != "" or not m.group(1))
+        if m.group(2) == "+":
+            return word if is_set else ""
+        return value if is_set else word
+    if not known or UNKNOWN in value:
+        return UNKNOWN
+    if m := re.fullmatch(r":\s*(-?\d+)(?::\s*(-?\d+))?", operation):
+        start = int(m.group(1))
+        part = value[start:] if start >= 0 else value[len(value) + start:]
+        if m.group(2) is not None:
+            n = int(m.group(2))
+            part = part[:n] if n >= 0 else part[:len(part) + n]
+        return part
+    if m := re.fullmatch(r"(##?|%%?)(.*)", operation, re.S):
+        pattern = expand(m.group(2).strip("\"'"))
+        if UNKNOWN in pattern:
+            return UNKNOWN
+        ends = range(len(value) + 1)
+        # i is the length of the start or the end taken off: the shortest first for # and %.
+        if len(m.group(1)) == 2:
+            ends = reversed(ends)
+        for i in ends:
+            if m.group(1).startswith("#") and fnmatch.fnmatchcase(value[:i], pattern):
+                return value[i:]
+            if m.group(1).startswith("%") and fnmatch.fnmatchcase(value[len(value) - i:], pattern):
+                return value[:len(value) - i]
+        return value
+    if m := re.fullmatch(r"/(/?)([^/]*)(?:/(.*))?", operation, re.S):
+        pattern = expand(m.group(2).strip("\"'"))
+        new = expand((m.group(3) or "").strip("\"'"))
+        if UNKNOWN in pattern or not pattern:
+            return UNKNOWN if UNKNOWN in pattern else value
+        out, i = "", 0
+        while i < len(value):
+            # The longest part that fits, starting here.
+            end = next((j for j in range(len(value), i, -1) if fnmatch.fnmatchcase(value[i:j], pattern)), None)
+            if end is None:
+                out, i = out + value[i], i + 1
+                continue
+            out, i = out + new, end
+            if not m.group(1):
+                return out + value[i:]
+        return out
+    if operation in ("^^", ",,", "^", ","):
+        if operation == "^^":
+            return value.upper()
+        if operation == ",,":
+            return value.lower()
+        return (value[:1].upper() if operation == "^" else value[:1].lower()) + value[1:]
+    return UNKNOWN
+
+
+def script_test(test, expand):
+    """Whether an if's test in a run script is true, such as
+    [[ "${resolution%%_*}" == "ne16pg3" ]] with resolution="ne16pg3_tn14_ais8gris4". Only a
+    comparison of two words with ==, = or != is worked out; None for any other test, and for a
+    word that is partly UNKNOWN. In [[ ]], a right-hand word without quotes is a pattern.
+
+    test: what follows if or elif, without ; then.
+    expand: fills in the variables in a word."""
+    m = re.fullmatch(r"(\[\[?)\s*(\"[^\"]*\"|'[^']*'|\S+)\s+(==|=|!=)\s+(\"[^\"]*\"|'[^']*'|\S+)\s*(\]\]?)", test.strip())
+    if not m or len(m.group(1)) != len(m.group(5)):
+        return None
+    left = expand(m.group(2).strip("\"'"))
+    right = expand(m.group(4).strip("\"'"))
+    if UNKNOWN in left or UNKNOWN in right:
+        return None
+    pattern = m.group(1) == "[[" and m.group(4)[0] not in "\"'"
+    same = fnmatch.fnmatchcase(left, right) if pattern else left == right
+    return same if m.group(3) != "!=" else not same
+
+
 def script_case_name(text):
     """The case name a run script creates: the last part of create_newcase's --case path, with
     the shell variables it uses filled in. A part known only when the script runs, such as
@@ -375,27 +469,63 @@ def script_case_name(text):
     text = re.sub(r"\\\n", " ", text)
     text = re.sub(r"\$\((?:[^()]|\([^()]*\))*\)|`[^`]*`", UNKNOWN, text)
     variables = {}
-    newcase = None
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if m := re.match(r"""^(?:export\s+)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s;#]*)""", line):
-            variables[m.group(1)] = m.group(2).strip("\"'")
-        elif m := re.search(r"create_newcase\b.*?--case(?:\s+|=)(\"[^\"]*\"|'[^']*'|[^\s;]+)", line):
-            newcase = m.group(1).strip("\"'")
 
     def expand(value, depth=0):
         """The value with each shell variable filled in, and UNKNOWN for one the script doesn't set.
+        An operation in the braces is applied as bash applies it, as parameter_operation() does:
+        ${noresm_ver##*_} is beta32 when noresm_ver is noresm3_0_beta32.
 
         value: the text to expand, such as the --case path.
         depth: how many variables deep this is; past ten, the value is UNKNOWN, so that variables
           that refer to each other can't loop."""
         if depth > 10:
             return UNKNOWN
-        return re.sub(r"\$\{(\w+)[^}]*\}|\$(\w+)",
-                      lambda m: expand(variables[m.group(1) or m.group(2)], depth + 1)
-                      if (m.group(1) or m.group(2)) in variables else UNKNOWN, value)
+
+        def one(m):
+            name = m.group(1) or m.group(3)
+            known = name in variables
+            found = expand(variables[name], depth + 1) if known else ""
+            return parameter_operation(found, known, m.group(2) or "", lambda v: expand(v, depth + 1))
+        return re.sub(r"\$\{(\w+)([^}]*)\}|\$(\w+)", one, value)
+
+    newcase = None
+    # The if blocks the line is in, innermost last: for each, whether its branch that is being
+    # read is taken (True, False, or None when the test can't be worked out), and whether an
+    # earlier branch was taken.
+    blocks = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        # An if on one line, such as if [[ ... ]]; then x=1; fi, sets nothing that is read.
+        if re.match(r"if\s.*\bthen\b.*\bfi\s*;?$", line):
+            continue
+        if m := re.match(r"(if|elif)\s+(.*?);?\s*(?:then)?$", line):
+            if m.group(1) == "if":
+                blocks.append({"now": None, "taken": False})
+            elif not blocks:
+                continue
+            block = blocks[-1]
+            block["now"] = False if block["taken"] else script_test(m.group(2), expand)
+            block["taken"] = block["taken"] or block["now"] is True
+            continue
+        if line == "else" or line.startswith("else "):
+            if blocks:
+                blocks[-1]["now"] = False if blocks[-1]["taken"] else (
+                    None if blocks[-1]["now"] is None else True)
+            continue
+        if line == "fi" or line.startswith("fi ") or line.startswith("fi;"):
+            if blocks:
+                blocks.pop()
+            continue
+        # A line in a branch that is not taken is skipped. A branch whose test can't be worked
+        # out is read, so the last value it sets is kept.
+        if any(b["now"] is False for b in blocks):
+            continue
+        if m := re.match(r"""^(?:export\s+)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s;#]*)""", line):
+            variables[m.group(1)] = m.group(2).strip("\"'")
+        elif m := re.search(r"create_newcase\b.*?--case(?:\s+|=)(\"[^\"]*\"|'[^']*'|[^\s;]+)", line):
+            newcase = m.group(1).strip("\"'")
 
     raw = newcase or next((variables[v] for v in CASE_VARIABLES if v in variables), None)
     if not raw:
@@ -433,28 +563,40 @@ def name_pattern(name, unknown):
     n1850GHGGaxg.LM.nor30b27.002.20261016, but not ...002.20261022.oxidtest, a test made
     with the same script, nor ...002.20261016.cmor, cmip7-prep's older output.
 
+    The resolution and the version fit any spelling the tracker reads the same: a name with
+    ne16pg3_tn14_ais8gris4 and noresm3_0_beta32 fits one with LM and beta32 or nor30b32.
+
     name: a case name with unknown parts, such as script_case_name() gives.
     unknown: the character that marks each unknown part: UNKNOWN in a name from a run script,
       and "*" in a case name the page has, where nothing on NIRD fits it yet."""
-    return re.compile("[^./]+".join(re.escape(p) for p in name.split(unknown)) + r"\Z")
+    def part(i, p):
+        if i == 1 and p in RESOLUTION:
+            return "(?:" + "|".join(re.escape(r) for r in RESOLUTION if RESOLUTION[r] == RESOLUTION[p]) + ")"
+        if i == 2 and (m := re.fullmatch(VERSION, p)):
+            return VERSION.replace(r"(\d+[a-z]?)", re.escape(m.group(1)))
+        return "[^./]+".join(re.escape(q) for q in p.split(unknown))
+    return re.compile(r"\.".join(part(i, p) for i, p in enumerate(name.split("."))) + r"\Z")
 
 
 def find_case(name, case_dir):
-    """The case's name on NIRD and the case directories that fit it, as (name, fits). If all
-    of name is known, it is (name, []). Otherwise name is the one directory, below case_dir with
-    {case} as its last part, whose name fits name with any UNKNOWN part, e.g. its $(date). Of
-    several that fit, it is the latest by name, and None if none fits.
+    """The case's name on NIRD and the case directories that fit it, as (name, fits). If the
+    directory name gives exists, it is (name, []). Otherwise name is the one directory, below
+    case_dir with {case} as its last part, whose name fits name as name_pattern() reads it:
+    with any UNKNOWN part, e.g. its $(date), and any spelling of the resolution and the version.
+    Of several that fit, it is the latest by name. If none fits, it is name when all of name is
+    known, and None when it isn't.
 
     name: the case name its run script gives, from script_case_name().
     case_dir: where a case's output is on NIRD, with {case} for its name: CASE_DIR."""
-    if UNKNOWN not in name:
-        return name, []
+    known = name if UNKNOWN not in name else None
+    if known and os.path.isdir(case_dir.format(case=known)):
+        return known, []
     parent, last = os.path.split(case_dir)
     if last != "{case}" or not os.path.isdir(parent):
-        return None, []
+        return known, []
     pattern = name_pattern(name, UNKNOWN)
     fits = sorted(d for d in os.listdir(parent) if pattern.match(d))
-    return (fits[-1] if fits else None), fits
+    return (fits[-1] if fits else known), fits
 
 
 def model_dates(directory, pattern):
@@ -1125,7 +1267,8 @@ def main():
     # Each issue's case is set up by its run script. The case name is the one the script gives
     # create_newcase, so the issue's title doesn't have to be the case name. The part of the
     # name the script only knows when it runs, such as $(date), comes from the case's
-    # directory on NIRD. A script that names no case falls back to the issue's title. The
+    # directory on NIRD, as does the spelling of its resolution and version, such as LM for
+    # ne16pg3_tn14_ais8gris4, where the directory's differs from the script's. A script that names no case falls back to the issue's title. The
     # case's experiment is the directory its run script is in, scripts/<MIP>/<experiment>/.
     # An issue with no run script yet is left out, since its experiment is not known.
     tracked = []

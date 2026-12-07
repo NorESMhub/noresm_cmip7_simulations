@@ -247,7 +247,14 @@ when it can be run again, and leaves `progress.json` and the page as they were.
 
 The script takes each case's name from its run script, not from the issue's
 title: it is the last part of the path the script gives `create_newcase
---case`, with the script's shell variables filled in. The script looks for the
+--case`, with the script's shell variables filled in. The script is read, not
+run. A variable's value is the last `name=value` line that sets it, and an
+operation in the braces is applied as bash applies it: with
+`noresm_ver="noresm3_0_beta32"`, `${noresm_ver##*_}` is `beta32`. In an `if`
+block, only the branch whose test holds is read, when the test compares two
+words with `==`, `=` or `!=`. With `resolution="ne16pg3_tn14_ais8gris4"`, the
+test `[[ "${resolution%%_*}" == "ne16pg3" ]]` holds, so its branch's
+`res_str="LM"` is read. Every branch of a test of any other kind is read. The script looks for the
 case's output on NIRD in the directory of that name,
 `/nird/datalake/NS9560K/noresm3/cases/<case>`. A part of the name the script only knows when it runs, such
 as the date from `$(date +%Y%m%d)`, is taken from the one directory on NIRD
@@ -258,6 +265,12 @@ fits `n1850GHGGaxg.LM.nor30b27.002.20261016`, but not
 script, nor cmip7-prep's older output, `n1850GHGGaxg.LM.nor30b27.002.20261016.cmor`. If
 several directories fit, the latest is used and the script says so. Until the
 case has a directory on NIRD, the unknown part is shown as `*`.
+
+A directory also fits when it spells the resolution or the version
+differently, as long as the tracker reads them the same: #36's run script
+names `NScen7mEsmGhgGaxg.ne16pg3_tn14_ais8gris4.noresm3_0_beta32.r1i1p1f1.036.$(date)`,
+and its output is in `NScen7mEsmGhgGaxg.LM.beta32.r1i1p1f1.036.20261202`.
+The directory's name is then the case's name on the page.
 
 The issue's title is therefore only a label, and changing it changes nothing.
 An issue whose run script names no case falls back to its title as the case
@@ -607,8 +620,7 @@ above the tables shows every run in the plan.
   and the Cost plan costs those members from the mean and the rest from the
   start.
 - A case that continues an earlier case of the same member is shown underneath
-  that case in the Issues column.
-- A switch above the tables shows the tracker by experiment, a row for each run
+  that case in the Issues column.- A switch above the tables shows the tracker by experiment, a row for each run
   and member, by case, a row for each case issue, or as charts of the
   atmosphere's, the ocean's or Greenland's annual values: Atm global
   integrals, Ocn global integrals and Glc global integrals.
@@ -626,13 +638,21 @@ above the tables shows every run in the plan.
   - Other, for the rest
 
   Within a section, LM comes before MM, and the experiments are otherwise in
-  the sheet's order. Each section has a pale tint of its own colour, as in the
-  meeting slides, and its experiments are in two shades of it by turns.
+  the sheet's order.
 - The view by case puts an experiment's cases together, member by member, in the
   order they continue each other. The experiment and the member are named on
   their first row only, and a line separates one member's cases from the next. Each row gives the member, the NorESM3 beta
   and resolution from the case name, the case name, the setup, the extra
-  output, the owner, the issue and the model years the case covers.
+  output, the owner, the issue, the model years the case covers and its
+  progress.
+  - The progress is the latest model date in the case's files, such as
+    `at 2077-01-01`, with a percentage under it. The percentage is the share of
+    the member's planned years from its start to that date. A completed case
+    shows `completed`.
+  - Every column but the case name has a fixed width. The case name takes the
+    rest of the table's width, and a name too long for it ends in `…`. To
+    leave the case name room, the experiment wraps at its hyphens, and the
+    member's planned last year goes under the case's years.
   - The setup is E-driven for an `esm-` experiment, atmosphere only for an
     atmosphere-only one, and C-driven otherwise.
   - The output column has a tag for each extra output the case writes: `hf`
