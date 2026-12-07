@@ -351,7 +351,9 @@ from the CMIP7 user_mods directory that the run script gives `create_newcase
 or `base`, then `Ghg`, `ESM` or both. `hf` is recorded as `hf`, for
 high-frequency output, and `aerocom` as `aerosol`, for the AeroCom aerosol
 output: `cmip7_historyhfaerocomGhgESM` gives `["hf", "aerosol"]`, and a `base`
-directory gives `[]`. A script that names no such directory records nothing.
+directory gives `[]`. The script's shell variables are filled in first, so
+#37's `./create_newcase ${cn_args}` is read with the `--user-mods-dir` that
+`cn_args` holds. A script that names no such directory records nothing.
 The set comes from the directory's name only, not from what the directory sets.
 
 #### The CMORization issues

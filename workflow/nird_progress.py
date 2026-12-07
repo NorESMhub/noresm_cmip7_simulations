@@ -542,15 +542,30 @@ def extra_output(text):
     """The output, besides the base output, that a run script's case writes: a list of "hf"
     (high-frequency output) and "aerosol" (the AeroCom aerosol output), from the CMIP7 user_mods
     directory create_newcase's --user-mods-dir names, e.g. cmip7_historyhfaerocomGhgESM gives
-    ["hf", "aerosol"]. None if the script names no such directory.
+    ["hf", "aerosol"]. None if the script names no such directory. The shell variables the
+    script sets are filled in, so ./create_newcase ${cn_args} is read with cn_args's value.
 
     text: the run script's text."""
     text = re.sub(r"\\\n", " ", text)
+    variables = {}
+
+    def expand(value):
+        """The value with each $name or ${name} of a shell variable the script has set filled in.
+
+        value: a line of the script."""
+        return re.sub(r"\$\{(\w+)\}|\$(\w+)",
+                      lambda m: variables.get(m.group(1) or m.group(2), m.group(0)), value)
+
     for line in text.splitlines():
         line = line.strip()
         if line.startswith("#"):
             continue
-        if m := re.search(r"create_newcase\b.*?--user-mods-dirs?(?:\s+|=)(\"[^\"]*\"|'[^']*'|[^\s;]+)", line):
+        # A value is filled in when it is set, so cn_args="${cn_args} --queue cmip7" adds to it.
+        if m := re.match(r"""^(?:export\s+)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s;#]*)""", line):
+            variables[m.group(1)] = expand(m.group(2).strip("\"'"))
+            continue
+        if "create_newcase" in line and (m := re.search(
+                r"create_newcase\b.*?--user-mods-dirs?(?:\s+|=)(\"[^\"]*\"|'[^']*'|[^\s;]+)", expand(line))):
             d = CMIP7_USER_MODS.match(m.group(1).strip("\"'").rstrip("/").split("/")[-1])
             return [name for name, part in (("hf", 1), ("aerosol", 2)) if d.group(part)] if d else None
     return None
