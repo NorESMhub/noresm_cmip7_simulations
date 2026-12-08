@@ -658,11 +658,10 @@ above the tables shows every run in the plan.
     member's planned last year goes under the case's years.
   - The setup is E-driven for an `esm-` experiment, atmosphere only for an
     atmosphere-only one, and C-driven otherwise.
-  - The output column has a tag for each extra output the case writes: `hf`
-    for high-frequency output and `aerosol` for the AeroCom aerosol output. A
-    case with only the base output has a grey `base` tag, and a case with no
-    run script has none.
-  - Each section's colour is a pale tint, so the tags stand out.
+  - The output column has a tag for each extra output the case writes: a blue
+    `hf` for high-frequency output and a pink `aerosol` for the AeroCom aerosol
+    output. A case with only the base output has a green `base` tag, and a case
+    with no run script has none.
   - A case covers the years from its start year to the year before the next
     case's start year. The last case covers the years up to the last full model
     year on NIRD. A member that is not completed has its planned last year in

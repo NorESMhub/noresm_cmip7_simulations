@@ -429,6 +429,9 @@
   .progress-fill{ height: 100%; background: var(--accent); }
   .progress-bar.is-done .progress-fill{ background: var(--series-6); }
   .progress-text{ font-size: 12px; color: var(--text-secondary); }
+  /* A run or case with no files on NIRD yet is yellow, as a pill so the text stays readable. */
+  .no-files{ padding: 1px 8px; border-radius: 9px; font-weight: 600;
+    background: color-mix(in srgb, var(--series-4) 28%, transparent); color: color-mix(in srgb, var(--series-4) 45%, var(--text-primary)); }
   /* In the fixed-width tables the progress text goes under the bar and wraps instead of being cut off. */
   #simTables .progress-cell{ white-space: normal; flex-direction: column; align-items: flex-start; gap: 3px; }
   #simTables .progress-bar{ flex: none; width: 100%; max-width: 160px; }
@@ -644,14 +647,15 @@
   #simTables table.case-table tr:not(:last-child) > td.case-member{ border-bottom: none; }
   #simTables table.case-table td.case-name{ font-family: "JetBrains Mono", monospace; font-size: 11px; }
   #simTables table.case-table td.case-progress span{ display: block; line-height: 1.35; }
+  #simTables table.case-table td.case-progress span.no-files{ display: inline-block; }
   #simTables table.case-table td.case-exp{ font-weight: 600; }
   /* The member's planned last year goes under the case's years. */
   #simTables table.case-table .planned{ display: block; line-height: 1.35; color: var(--text-muted); }
   #simTables table.case-table td.case-output{ white-space: normal; }
   .output-tag{ display: inline-block; margin-right: 4px; padding: 0 6px; border: 1px solid currentColor; border-radius: 8px; background: color-mix(in srgb, currentColor 16%, transparent); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
   .output-hf{ color: var(--sec-historical); }
-  .output-aerosol{ color: var(--sec-1pct); }
-  .output-plain{ color: var(--text-secondary); }
+  .output-aerosol{ color: var(--sec-abrupt); }
+  .output-plain{ color: var(--sec-1pct); }
   /* The global means view: a chart for each section, under a bar in a pale tint of
      the section's colour. */
   .temp-section{ margin: 0 0 22px; }
@@ -2331,7 +2335,7 @@
     td.className = "case-progress";
     const line = text => td.appendChild(Object.assign(document.createElement("span"), { textContent: text }));
     if (c.completed){ line("completed"); return td; }
-    if (!c.modelDate){ line("no files yet"); return td; }
+    if (!c.modelDate){ line("no files yet").className = "no-files"; return td; }
     line(`at ${c.modelDate}`);
     if (length > 0){
       const done = Math.max(0, fractionalYear(c.modelDate) - m.start);
@@ -2822,6 +2826,7 @@
           : inProgress ? `${row.yearsCompleted} of ${row.years} years · ${computedPct().toFixed(0)}%`
           : issueOpened(row) ? "No files on NIRD yet"
           : "";
+        progText.classList.toggle("no-files", !inProgress && row.status !== "completed" && issueOpened(row));
         const auto = autoRun(row);
         if (auto && auto.modelDate && row.status !== "completed") progText.textContent += ` · at ${auto.modelDate}`;
         if (inProgress && ensembleCount(row) > 1) progText.textContent += ` · ${runningCount(row)} of ${ensembleCount(row)} members going`;
