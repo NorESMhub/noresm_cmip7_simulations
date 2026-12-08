@@ -909,16 +909,12 @@ def output_size(paths, case):
     return {"gib": round(total / BYTES_PER_GIB, 3), "years": len(years)} if years else None
 
 
-def files_below(directory, skip=None):
-    """The paths of the files below the directory, leaving out its subdirectory skip.
+def files_below(directory):
+    """The paths of the files below the directory.
 
-    directory: the directory to search.
-    skip: the name of a subdirectory of directory to leave out, such as "cmor"; None to leave
-      out nothing."""
+    directory: the directory to search."""
     paths = []
-    for d, subdirs, names in os.walk(directory):
-        if d == directory and skip in subdirs:
-            subdirs.remove(skip)
+    for d, _, names in os.walk(directory):
         paths += [os.path.join(d, n) for n in names]
     return paths
 
@@ -939,8 +935,6 @@ def settled_storage(storage):
         return isinstance(v, dict) and "gib" in v and v.get("years", 0) >= STORAGE_YEARS
 
     kept = {}
-    if settled(storage.get("timeseries")):
-        kept["timeseries"] = storage["timeseries"]
     hist = storage.get("hist") if isinstance(storage.get("hist"), dict) else {}
     if hist and all("gib" in v for v in hist.values()) and any(settled(v) for v in hist.values()):
         kept["hist"] = hist
@@ -977,9 +971,9 @@ def restart_sets(rest):
 
 def case_storage(case_dir, case, prep_dir, cmor4cmip7_dir, experiment, variant, kept=None):
     """How much output the case has on NIRD, in GiB: as {gib, years} for hist, a dict by
-    component of the <component>/hist directories; timeseries, cmip7-prep's time series, the
-    files in its directory outside cmor/; and cmor, by tool, the CMOR files, each version's
-    years counted. rest is the restart sets in rest/, as restart_sets() gives them. A kind with
+    component of the <component>/hist directories, and cmor, by tool, the CMOR files, each
+    version's years counted. cmip7-prep's time series are not measured, since they are to be
+    deleted. rest is the restart sets in rest/, as restart_sets() gives them. A kind with
     nothing on NIRD is left out.
 
     case_dir: the directory of the case's output on NIRD, CASE_DIR with its name.
@@ -1003,8 +997,6 @@ def case_storage(case_dir, case, prep_dir, cmor4cmip7_dir, experiment, variant, 
                 storage["hist"] = hist
         if rest := restart_sets(os.path.join(case_dir, "rest")):
             storage["rest"] = rest
-    if "timeseries" not in storage and prep_dir and (s := output_size(files_below(prep_dir, skip="cmor"), case)):
-        storage["timeseries"] = s
     cmor = dict(kept.get("cmor", {}))
     prep_cmor = os.path.join(prep_dir, "cmor") if prep_dir else None
     for tool, d in (("cmip7prep", prep_cmor), ("cmor4cmip7", cmor4cmip7_dir)):
@@ -1459,7 +1451,6 @@ def main():
         # set is not a steady rate: it is measured again whenever cmip7-prep has worked on the
         # case since the last run.
         if prep_dir and prep_changed(prep_dir, earlier_time):
-            kept.pop("timeseries", None)
             if "cmor" in kept:
                 kept["cmor"] = {t: v for t, v in kept["cmor"].items() if t != "cmip7prep"}
         try:

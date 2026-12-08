@@ -147,13 +147,13 @@ changed by editing it there, and the code `nird_progress.py` uses to build
    otherwise the coupled model, at its resolution. The spreadsheet's compsets
    are not read. A configuration whose cost and throughput aren't known yet,
    such as land-only or DCPP, is listed in `COSTS` without them. Its runs are
-   tracked as usual and marked in the Cost plan as not yet costed, until timing
+   tracked as usual and marked in CPU cost as not yet costed, until timing
    files supply the numbers. A run whose configuration is not in `COSTS` at all
    is left out of the web page, and `nird_progress.py` prints a warning about it.
 4. It takes the number of members and years of each run from the spreadsheet.
    It also reads the `Type of output` column, for the output a run is planned to
    write besides the base output: "high frequency" or "hf" means `hf`, and
-   "aerocom" or "aerosol" means `aerosol`. The Cost plan uses it for the storage
+   "aerocom" or "aerosol" means `aerosol`. Storage cost uses it for the storage
    of a run that has no run script yet.
 5. It writes the runs and their estimates into a copy of
    `scheduler_template.html`, which `nird_progress.py` then writes as
@@ -423,18 +423,20 @@ the next case's `RUN_STARTDATE`.
 
 #### Output size
 
-The Cost plan estimates the storage each run will need. The script therefore
+Storage cost estimates the storage each run will need. The script therefore
 measures how much space each case already takes up on NIRD, in GiB (2³⁰ bytes),
-the binary unit NIRD's quotas use; the Cost plan shows TiB. There are four parts.
+the binary unit NIRD's quotas use; Storage cost shows TiB. There are three parts.
 
 - The history files are in each component's `hist/` directory.
-- The time series are the netCDF files that cmip7-prep writes outside `cmor/`.
 - The CMORized files are those written by cmip7-prep and cmor4cmip7.
 - The restart files are in `rest/`, one directory for each restart set, named
   after its date, e.g. `0101-01-01-00000`.
 
-For history, time series and CMORized files, the script records the GiB per
-simulated year, and the Cost plan multiplies it by each run's member-years.
+cmip7-prep's time series, the netCDF files it writes outside `cmor/`, are not
+measured, since they are to be deleted.
+
+For history and CMORized files, the script records the GiB per
+simulated year, and Storage cost multiplies it by each run's member-years.
 High-frequency and aerosol output take up more space: hf output more than
 doubles the history output. So each member-year is costed at the rate of cases
 that write the same extra output.
@@ -450,14 +452,14 @@ that write the same extra output.
 
 Restarts are not kept for every year, so they are counted by set
 instead: the script records the mean size of one set and the years between one
-set and the next, from the sets' dates. The Cost plan then counts, for each
+set and the next, from the sets' dates. Storage cost then counts, for each
 member, one set for every so many years of the run, or a single set if the case
 keeps only one, and multiplies by the size of a set.
 
-Measuring takes a long time, so a history, time series or CMOR size that has
+Measuring takes a long time, so a history or CMOR size that has
 already been measured over at least five years is kept from the previous
 `progress.json`, as long as the issue's case is the same; a case whose name has
-changed is measured again. cmip7-prep's time series and CMOR files are the
+changed is measured again. cmip7-prep's CMOR files are the
 exception: cmip7-prep writes them a realm at a time, so they are measured again
 whenever cmip7-prep has worked on the case since the last run, as its record of
 finished steps and its logs show. Restarts are measured on every run, since only the
@@ -620,7 +622,7 @@ above the tables shows every run in the plan.
   member is counted up to the run's years, so one that has run longer doesn't
   raise the mean. Members of the ensemble that have no issue yet are left out:
   the tracker shows how many members are going, e.g. `2 of 3 members going`,
-  and the Cost plan costs those members from the mean and the rest from the
+  and CPU cost costs those members from the mean and the rest from the
   start.
 - A case that continues an earlier case of the same member is shown underneath
   that case in the Issues column.
@@ -710,22 +712,33 @@ above the tables shows every run in the plan.
   "Output size"). Each output's cost and throughput come from the run's own
   cases with that output, else from its configuration's cases with it, else
   from all the run's cases, else from its configuration.
-  - In the cost tables, a run whose member-years write more than one kind of
-    output has a row for each below its own, with its member-years, cost,
-    throughput, core-hours and storage. The run's row is their sum. Restarts
-    are not split.
-  - A run with only one kind of output has one row, with a tag for its hf or
-    aerosol output.
+  - In the cost tables and the storage tables, a run with more than one member,
+    or a member that writes more than one kind of output, has a row below its
+    own for each member and output. historical has four: r1i1p1f1 with base
+    output, r1i1p1f1 with hf and aerosol output, r2i1p1f1 and r3i1p1f1. The
+    members not started yet share one row. In CPU cost the row gives its
+    members, member-years, cost, throughput and core-hours, and in Storage cost
+    its members, member-years and storage. The run's row is their sum.
+    Restarts are not split.
+  - A run with one member and one kind of output has one row, with a tag for
+    its hf or aerosol output.
   - "Compute cost remaining" costs each run's years still to run by the output
     they will write.
-- In Timings by experiment, a run whose cases write more than one kind of
-  output has a line for each, from the timing files of the cases that write
-  it, with a tag for its hf or aerosol output. Hovering over the name shows
-  which cases they are.
-- The output sizes give the storage estimate for each run in the Cost plan.
-- In the cost tables, a value measured from the run's own cases is in the usual
-  colour. A value taken from its configuration, or from other runs with the
-  same output, is an estimate, and is shown in
-  blue-grey italics in a blue-grey pill. "Where the estimates come from", closed
-  until opened, lists for each configuration the runs whose timing files and output supply the estimate, and
-  the runs that use it.
+- In Timings by experiment, a run has a line for each machine, member and
+  output its cases write, from the timing files of those cases. Each line
+  gives the member, the cases' issues and the output, as a `base`, `hf` or
+  `aerosol` tag. historical has four lines on Olivia: r1i1p1f1 with base
+  output from #010, r1i1p1f1 with hf and aerosol output from #026, r2i1p1f1
+  from #020 and r3i1p1f1 from #021. A case with no timing files yet goes on
+  the run's machine with its configuration's value.
+- The page has two tabs for costs. CPU cost has Timings by experiment, the
+  compute cost remaining, the cost tables and Cost by MIP. Storage cost has the
+  History, Restarts and CMOR totals and the storage tables, which
+  give each run's output in TiB. Both have a table for each MIP at each
+  resolution, with the same runs.
+- In both, a value measured from the run's own cases is in the usual colour. A
+  value taken from its configuration, or from other runs with the same output,
+  is an estimate, and is shown in blue-grey italics in a blue-grey pill. "Where
+  the estimates come from", closed until opened, lists for each configuration
+  the runs that supply the estimate and the runs that use it: in CPU cost for
+  the cost and SYPD, and in Storage cost for the storage.
