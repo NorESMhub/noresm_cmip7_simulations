@@ -23,7 +23,7 @@ member_id="r2i1p1f1"
 issue_id="048"
 #
 # usermods: select a valid option from cime_config/usermods_dirs/<usermods>
-usermods="cmip7_historyhfaerocomGhgESM"
+usermods="cmip7_historyhfGhgESM"
 #
 # run settings
 run_type="hybrid"
