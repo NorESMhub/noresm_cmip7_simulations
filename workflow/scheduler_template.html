@@ -428,8 +428,9 @@
   .progress-bar{ width: 56px; height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--text-muted) 22%, transparent); overflow: hidden; flex: none; }
   .progress-fill{ height: 100%; background: var(--accent); }
   .progress-bar.is-done .progress-fill{ background: var(--series-6); }
+  .progress-bar.is-waiting{ background: var(--series-4); }
   .progress-text{ font-size: 12px; color: var(--text-secondary); }
-  /* A run or case with no files on NIRD yet is yellow, as a pill so the text stays readable. */
+  /* A case with no files on NIRD yet is yellow in the view by case, as a pill so the text stays readable. */
   .no-files{ padding: 1px 8px; border-radius: 9px; font-weight: 600;
     background: color-mix(in srgb, var(--series-4) 28%, transparent); color: color-mix(in srgb, var(--series-4) 45%, var(--text-primary)); }
   /* In the fixed-width tables the progress text goes under the bar and wraps instead of being cut off. */
@@ -619,7 +620,7 @@
   #simTables tr.sim-group th:not(.sim-group-name){ text-align: center; }
   #simTables tr.sim-group-off th{ color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 10%, transparent); }
   #simTables tr.sim-group-off th.sim-group-name{ border-left-color: var(--text-muted); }
-  /* The switch between the tracker's views: by experiment, by case and global means. */
+  /* The switch between the tracker's views: by MIP, by case and global means. */
   .view-switch{ display: inline-flex; margin: 0 0 12px; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
   .view-switch button{ padding: 4px 14px; font: inherit; font-size: 12.5px; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; }
   .view-switch button + button{ border-left: 1px solid var(--border-strong); }
@@ -629,7 +630,7 @@
   /* The view by case: a row for each case, with an experiment's cases together. */
   /* No wider than the fixed columns and the longest case name, so the case name does not take
      up the rest of a wide screen. */
-  #simTables table.case-table{ min-width: 960px; max-width: 1230px; }
+  #simTables table.case-table{ min-width: 960px; max-width: 1172px; }
   #simTables table.case-table td{ white-space: nowrap; }
   #simTables table.case-table tr.exp-first > td{ border-top: 2px solid var(--text-secondary); }
   /* A line above each member's first case, and none between its cases in the Experiment and
@@ -648,8 +649,7 @@
   #simTables table.case-table td.case-name{ font-family: "JetBrains Mono", monospace; font-size: 11px; }
   #simTables table.case-table td.case-progress span{ display: block; line-height: 1.35; }
   #simTables table.case-table td.case-progress span.no-files{ display: inline-block; }
-  #simTables table.case-table td.case-exp{ font-weight: 600; }
-  /* The member's planned last year goes under the case's years. */
+  #simTables table.case-table td.case-exp{ font-weight: 600; }  /* The member's planned last year goes under the case's years. */
   #simTables table.case-table .planned{ display: block; line-height: 1.35; color: var(--text-muted); }
   #simTables table.case-table td.case-output{ white-space: normal; }
   .output-tag{ display: inline-block; margin-right: 4px; padding: 0 6px; border: 1px solid currentColor; border-radius: 8px; background: color-mix(in srgb, currentColor 16%, transparent); font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; }
@@ -2266,7 +2266,7 @@
     });
   }
 
-  // The tracker is shown by experiment, a row for each run and member, or by case, a row for
+  // The tracker is shown by MIP, a row for each run and member, or by case, a row for
   // each case issue. The view by case shows every member, and only the current runs, the
   // members that are not completed, when its checkbox is ticked.
   let simView = "experiment";
@@ -2276,7 +2276,7 @@
     const bar = document.createElement("div");
     bar.className = "view-switch";
     bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "How the tracker is shown");
-    [["experiment", "By experiment"], ["case", "By case"], ["atm", "Atm global integrals"], ["ocn", "Ocn global integrals"], ["glc", "Glc global integrals"]].forEach(([key, label]) => {
+    [["experiment", "By MIP"], ["case", "By case"], ["atm", "Atm global integrals"], ["ocn", "Ocn global integrals"], ["glc", "Glc global integrals"]].forEach(([key, label]) => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = label;
       b.setAttribute("aria-pressed", String(simView === key));
@@ -2288,8 +2288,8 @@
 
   // An emission-driven experiment's name starts with esm-; an atmosphere-only one runs with
   // prescribed sea surface temperatures and sea ice.
-  const caseSetup = row => row.amip === "Yes" ? "Atmosphere only"
-    : String(row.experiment || "").startsWith("esm-") ? "E-driven" : "C-driven";
+  const caseSetup = row => row.amip === "Yes" ? "Atm"
+    : String(row.experiment || "").startsWith("esm-") ? "Emis" : "Conc";
 
   // The years a case covers: from its start year to the year before the next case's, or, for
   // a member's last case, to the last full model year on NIRD. A member that is not completed
@@ -2345,10 +2345,10 @@
     return td;
   }
 
-  // The widths in pixels of the tick box, Experiment, Member, Ver., Res., Case name, Setup,
-  // Output, Owner, Issue, Years and Progress. The case name has none, so it takes the rest of
-  // the table's width, and a name too long for it ends in "…".
-  const CASE_COL_WIDTHS = [30, 142, 66, 48, 40, null, 70, 84, 108, 50, 86, 102];
+  // The widths in pixels of the tick box, Experiment, Member, Ver., Case name, Setup, Output,
+  // Owner, Issue, Years and Progress. The case name has none, so it takes the rest of the
+  // table's width, and a name too long for it ends in "…".
+  const CASE_COL_WIDTHS = [30, 142, 66, 48, null, 52, 84, 108, 50, 86, 102];
 
   // The cases ticked in the view by case, by issue number, and whether only those are shown.
   // They are kept while the page is open, not when it is opened again.
@@ -2418,10 +2418,10 @@
       simTables.appendChild(none);
       return;
     }
-    const heads = ["Member", "Ver.", "Res.", "Case name", "Setup", "Output", "Owner", "Issue", "Years", "Progress"];
+    const heads = ["Member", "Ver.", "Case name", "Setup", "Output", "Owner", "Issue", "Years", "Progress"];
     const titles = {
       "Ver.": "The NorESM3 beta, from the case name",
-      "Setup": "E-driven for an emission-driven experiment, esm-*, and C-driven otherwise",
+      "Setup": "Emis for an emission-driven experiment, esm-*, Atm for an atmosphere-only one, and Conc for a concentration-driven one",
       "Output": "The output the case writes besides the base output, from its run script's --user-mods-dir: hf for high-frequency output and aerosol for the AeroCom aerosol output",
       "Years": "The model years the case covers. In brackets, the member's planned last year",
       "Progress": "The latest model date in the case's files on NIRD, and how much of the member's planned years that date reaches",
@@ -2470,7 +2470,6 @@
           cell(firstOfExp ? row.experiment : "", "case-exp", firstOfExp ? row.name : "");
           cell(i === 0 ? m.variant : "", "case-member");
           cell(c.version || "");
-          cell(c.resolution || row.resolution || "");
           // A case with no directory on NIRD yet has a * for the part only the directory gives,
           // such as its date; the name is shown without it.
           const shownName = (c.case || "").replace(/\.\*(?=\.|$)/g, "").replace(/\*/g, "");
@@ -2719,7 +2718,8 @@
       const statusBadge = document.createElement("span"); statusBadge.className = "status-badge";
       // The table is read-only: the plan and the progress both come from nird_progress.py.
       const nameInput = document.createElement("span");
-      nameInput.className = "sim-name"; nameInput.textContent = row.name;
+      // The table's heading gives the resolution, so the name is the experiment's alone.
+      nameInput.className = "sim-name"; nameInput.textContent = row.experiment || row.name;
       nameWrap.appendChild(statusBadge); nameWrap.appendChild(nameInput);
       tdName.appendChild(nameWrap);
 
@@ -2822,11 +2822,12 @@
         // A run nobody has started on has nothing to show.
         progBar.hidden = row.status === "pending" && !issueOpened(row);
         progBar.classList.toggle("is-done", row.status === "completed");
+        // A run with an issue but no files on NIRD yet has an orange bar.
+        progBar.classList.toggle("is-waiting", !inProgress && row.status !== "completed" && issueOpened(row));
         progText.textContent = row.status === "completed" ? "Done"
           : inProgress ? `${row.yearsCompleted} of ${row.years} years · ${computedPct().toFixed(0)}%`
           : issueOpened(row) ? "No files on NIRD yet"
           : "";
-        progText.classList.toggle("no-files", !inProgress && row.status !== "completed" && issueOpened(row));
         const auto = autoRun(row);
         if (auto && auto.modelDate && row.status !== "completed") progText.textContent += ` · at ${auto.modelDate}`;
         if (inProgress && ensembleCount(row) > 1) progText.textContent += ` · ${runningCount(row)} of ${ensembleCount(row)} members going`;

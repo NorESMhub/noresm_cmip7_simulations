@@ -623,8 +623,10 @@ above the tables shows every run in the plan.
   and the Cost plan costs those members from the mean and the rest from the
   start.
 - A case that continues an earlier case of the same member is shown underneath
-  that case in the Issues column.- A switch above the tables shows the tracker by experiment, a row for each run
-  and member, by case, a row for each case issue, or as charts of the
+  that case in the Issues column.
+- A switch above the tables shows the tracker by MIP, a table for each MIP and
+  resolution with a row for each run and member, by case, a row for each case
+  issue, or as charts of the
   atmosphere's, the ocean's or Greenland's annual values: Atm global
   integrals, Ocn global integrals and Glc global integrals.
 - The view by case has a section for each kind of experiment, found by the
@@ -644,20 +646,22 @@ above the tables shows every run in the plan.
   the sheet's order.
 - The view by case puts an experiment's cases together, member by member, in the
   order they continue each other. The experiment and the member are named on
-  their first row only, and a line separates one member's cases from the next. Each row gives the member, the NorESM3 beta
-  and resolution from the case name, the case name, the setup, the extra
-  output, the owner, the issue, the model years the case covers and its
-  progress.
+  their first row only, and a line separates one member's cases from the next.
+  Each row gives the member, the NorESM3 beta from the case name, the case
+  name, the setup, the extra output, the owner, the issue, the model years the
+  case covers and its progress. The resolution is given only in the case name.
   - The progress is the latest model date in the case's files, such as
     `at 2077-01-01`, with a percentage under it. The percentage is the share of
     the member's planned years from its start to that date. A completed case
-    shows `completed`.
+    shows `completed`, and a case with no files on NIRD yet shows a yellow
+    `no files yet`.
   - Every column but the case name has a fixed width. The case name takes the
-    rest of the table's width, up to a table 1230 pixels wide, and a name too
-    long for it ends in `…`. The
-    member's planned last year goes under the case's years.
-  - The setup is E-driven for an `esm-` experiment, atmosphere only for an
-    atmosphere-only one, and C-driven otherwise.
+    rest of the table's width, up to a table 1172 pixels wide, and a name too
+    long for it ends in `…`. The member's planned last year goes under the
+    case's years.
+  - The setup is `Emis`, emission-driven, for an `esm-` experiment,
+    `Atm` for an atmosphere-only one, and `Conc`,
+    concentration-driven, otherwise.
   - The output column has a tag for each extra output the case writes: a blue
     `hf` for high-frequency output and a pink `aerosol` for the AeroCom aerosol
     output. A case with only the base output has a green `base` tag, and a case
