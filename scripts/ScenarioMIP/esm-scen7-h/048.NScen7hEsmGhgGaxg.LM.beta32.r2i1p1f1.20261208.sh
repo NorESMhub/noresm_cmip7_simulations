@@ -209,7 +209,7 @@ cd "${casepath}"
 # Changes to user_nl_* files go here.
 
 ## NOTE: This setting should only be used for the "r2i1p1f1" ensemble member.
-./xmlchange HAMOCC_N2O_NHIST=TRUE
+./xmlchange HAMOCC_N2O_HIST=TRUE
 
 
 ./pelayout
