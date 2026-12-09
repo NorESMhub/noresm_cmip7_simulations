@@ -588,7 +588,7 @@
   #simTables .th-note{ font-size: 10px; font-weight: 500; color: var(--series-1); white-space: nowrap; }
   #simTables td.step-c .step-range{ display: inline-block; font-family: "JetBrains Mono", monospace; font-size: 11px; white-space: nowrap; padding: 1px 6px; border-radius: 8px; color: var(--text-primary); background: color-mix(in srgb, var(--series-7) 18%, transparent); }
   #simTables td.step-c .step-range.done{ font-weight: 700; }
-  /* A cmip7prep chip for a case with no validation report yet: not filled in. */
+  /* A CMORize chip for a case with no validation report yet: not filled in. */
   #simTables td.step-c .step-range.no-report{ background: transparent; outline: 1px solid color-mix(in srgb, var(--series-7) 45%, transparent); outline-offset: -1px; }
   /* Several cases' cmip7prep chips wrap, one under the other. */
   #simTables td.step-c .step-ranges{ display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 3px; }
@@ -822,7 +822,8 @@
               <ul class="wf-parts">
                 <li><b>where:</b> the progress script reads the simulation's variant directory, named from the case's resolution, experiment and variant, e.g. <code>/nird/datapeak/NS9034K/.CMIP7/NorESM3-LM/piControl/r1i1p1f1</code>, and every version below it. It takes the files whose names have the case's experiment and variant, e.g. <code>_piControl_r1i1p1f1_</code>;</li>
                 <li><b>which issue:</b> the variant directory holds the whole simulation, so every issue with the same experiment and variant shares it. Each file goes to an issue by its years, from the time range in its name, e.g. <code>_185001-185912.nc</code>. An issue covers the years from its run script's <code>RUN_STARTDATE</code> to the year before the next issue's. A simulation with one issue gets all the files;</li>
-                <li><b>years:</b> a year counts once every variable has a file for it. The chip shows the years that count, e.g. <code>#002 1–170</code>, or the years the files cover while no year counts. Clicking it shows the output directory and the version directories the files are in.</li>
+                <li><b>years:</b> a year counts once every variable has a file for it. The chip shows the years that count, e.g. <code>#002 1–170</code>, or the years the files cover while no year counts. Clicking it shows the output directory and the version directories the files are in;</li>
+                <li><b>validation report:</b> once the simulation has one, the chip is purple, and its panel links to the report. cmip7validate writes it, already on the web, to the simulation's directory in <code>/nird/datalake/NS9560K/www/diagnostics/cmip7validate</code>, e.g. <code>NorESM3-LM/esm-flat10/r1i1p1f1/index.html</code>. Every case of the simulation links to the same report. Until there is one, the chip is not filled in.</li>
               </ul></li>
           </ul>
           <p class="wf-note">cmip7-prep and cmor4cmip7 lay out their output differently. That doesn't matter for publication: esg-prep links both into the structure ESGF needs. The CMORization and publication workflow, and the esg-prep command, will be added here as they are settled.</p>
@@ -925,8 +926,8 @@
       <p class="editor-caption">The output each run will leave on NIRD once all its members and years are done, not what is there now, with a table for each MIP at each resolution.</p>
       <ul class="caption-list">
         <li><b>History and CMOR</b> are member-years × the GiB per simulated year. cmip7-prep's time series are left out, since they are to be deleted.</li>
-        <li><b>Restarts</b> are members × the restart sets each member will keep × the GiB of one set.</li>
-        <li><b>By output:</b> high-frequency (hf) and aerosol output take more space, so each member-year is costed at the rate of cases that write the same output. The years a case has run have its own output. The years still to run have the output of the member's latest case, for a member not started yet that of the run's latest case, or else the spreadsheet's Type of output. A run has a row below its own for each member and output. Restarts are not split.</li>
+        <li><b>Restarts</b> are the restart sets each member will keep × the GiB of one set. A set is larger with hf output, since its history restart files hold more fields.</li>
+        <li><b>By output:</b> high-frequency (hf) and aerosol output take more space, so each member-year is costed at the rate of cases that write the same output. The years a case has run have its own output. The years still to run have the output of the member's latest case, for a member not started yet that of the run's latest case, or else the spreadsheet's Type of output. A run has a row below its own for each member and output. A member with two outputs shares its restart sets between its two rows by their years.</li>
         <li><b>Measured or estimated:</b> a value is measured if the run has output of its own on NIRD. Otherwise it is an estimate from other runs with the same output, and shown in <span class="est-key">a blue-grey pill</span>. Hover a value for where it comes from, or open "Where the estimates come from" below the index.</li>
       </ul>
     </div>
@@ -1237,18 +1238,21 @@
     add(null, notStarted, next.key, `members not started, from ${next.from}`, notStarted * years, true);
     return { all: Object.values(all), todo: Object.values(todo) };
   }
-  // A run's planned output in TiB of each kind. History and CMOR files: its
-  // member-years × the GiB per simulated year of the output written in them. Restarts:
-  // members × sets × GiB per set.
+  // The TiB of one kind of output for one entry of memberYearsByOutput(), with its rate from
+  // outputRate(). History and CMOR files: its member-years × the GiB per simulated year.
+  // Restarts: the sets a member keeps over the run's years, in proportion to the entry's
+  // member-years, × the GiB per set. The history restart files in a set are larger with hf
+  // output, so restarts are costed by output too.
+  function partTB(kind, p, years){
+    if (kind !== "rest") return p.years * p.rate.rate / 1024;
+    return years ? restSets(p.rate, years) * p.years / years * p.rate.setGib / 1024 : 0;
+  }
+  // A run's planned output in TiB of each kind: the sum over its member-years by member and output.
   function plannedStorage(row){
-    const members = isRowOff(row) ? 0 : ensembleCount(row), years = Math.max(0, Number(row.years) || 0);
+    const years = Math.max(0, Number(row.years) || 0);
     const rates = storageOf(row), tb = {};
     const byOutput = memberYearsByOutput(row).all;
     STORAGE_KINDS.forEach(k => {
-      if (k.key === "rest"){
-        tb.rest = rates.rest ? members * restSets(rates.rest, years) * rates.rest.setGib / 1024 : null;
-        return;
-      }
       const parts = byOutput.map(b => ({ ...b, rate: outputRate(row, k.key, b.key) }));
       const known = parts.filter(p => p.rate);
       if (!known.length){
@@ -1256,11 +1260,15 @@
         delete rates[k.key];
         return;
       }
-      tb[k.key] = known.reduce((s, p) => s + p.years * p.rate.rate, 0) / 1024;
+      tb[k.key] = known.reduce((s, p) => s + partTB(k.key, p, years), 0);
       rates[k.key] = { parts, own: parts.every(p => p.rate && p.rate.own) };
     });
     return { rates, tb };
   }
+  // How one entry's rate of one kind of output is given in a tooltip.
+  const rateText = (kind, r, years) => kind === "rest"
+    ? `${r.setGib.toFixed(1)} GiB per restart set, ${r.everyYears ? `one every ${r.everyYears} years, so ${restSets(r, years)} sets per member` : "one set kept per member"}`
+    : `${r.rate.toFixed(2)} GiB per simulated year`;
   const fmtTB = v => v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2);
   // A run's TiB cell: its value, and on hover what it comes from and its parts.
   function storageCell(it, k){
@@ -1268,11 +1276,8 @@
     if (it.off) return '<td class="n"><span class="ct-muted">–</span></td>';
     if (v === null) return `<td class="n" title="No ${k.label.toLowerCase()} output on NIRD yet for this run or its configuration"><span class="ct-muted">–</span></td>`;
     const r = it.rates[k.key];
-    const title = k.key === "rest"
-      ? `${r.setGib.toFixed(1)} GiB per restart set, ${r.everyYears ? `one every ${r.everyYears} years, so ${restSets(r, it.years)} sets per member` : "one set kept per member"}, `
-        + (r.own ? "measured from this run's cases" : "estimated: no output of this run yet, so measured from its configuration's runs")
-      : r.parts.map(p => `${p.member || "not started"}, ${p.years.toFixed(0)} member-years with ${p.key} output (${p.what.join("; ")}): `
-          + (p.rate ? `${p.rate.rate.toFixed(2)} GiB per simulated year, ${p.rate.own ? "measured from" : "estimated from"} ${p.rate.from}` : "no output to measure them from yet, so left out")).join("\n");
+    const title = r.parts.map(p => `${p.member || "not started"}, ${p.years.toFixed(0)} member-years with ${p.key} output (${p.what.join("; ")}): `
+      + (p.rate ? `${rateText(k.key, p.rate, it.years)}, ${p.rate.own ? "measured from" : "estimated from"} ${p.rate.from}` : "no output to measure them from yet, so left out")).join("\n");
     return `<td class="n${r.own ? "" : " ct-est"}" title="${title.replace(/"/g, "&quot;")}">${r.own ? fmtTB(v) : `<span class="est-val">${fmtTB(v)}</span>`}</td>`;
   }
   // A blank ensemble size is "not decided yet": it schedules one member and is flagged.
@@ -1407,7 +1412,7 @@
       const byOutput = '<td class="n" title="By member and output: see the rows below"></td>';
       const band = i % 2 === 1 ? " ct-band" : "";
       return `<tr class="${it.off ? "ct-off" : split ? "ct-split" : ""}${band}">`
-        + `<td class="ct-name" title="${esc(it.name)}">${esc(it.name)}${it.outputKey ? outputTags(it.outputKey) : ""}${machineOf(it.r).key !== MACHINES[0].key ? ` <span class="ct-muted" title="Costed on ${machineOf(it.r).label}, where its timing files say it runs">on ${machineOf(it.r).label}</span>` : ""}</td>`
+        + `<td class="ct-name" title="${esc(it.name)}">${esc(it.name)}${it.outputKey ? outputTags(it.outputKey) : ""}${!storage && machineOf(it.r).key !== MACHINES[0].key ?` <span class="ct-muted" title="Costed on ${machineOf(it.r).label}, where its timing files say it runs">on ${machineOf(it.r).label}</span>` : ""}</td>`
         + `<td class="n">${ens === null ? '<span class="ct-muted" title="Not set yet; counted as one">–</span>' : ens}</td>`
         + `<td class="n">${fmtN(it.years)}</td>`
         + `<td class="n">${it.off ? dash : fmtN(it.memberYears)}</td>`
@@ -1424,17 +1429,16 @@
     const outputTags = key => key === "base" || key === "unknown" ? ""
       : " " + OUTPUT_SETS.filter(s => key.split(" + ").includes(s)).map(s => `<span class="output-tag output-${s}">${s}</span>`).join("");
     // A row below a run for one member's member-years that write one output: their cost,
-    // throughput, core-hours and storage. Restarts are not split.
+    // throughput, core-hours and storage.
     function partRowHtml(it, p, band){
       const timed = text => !p.t.own
         ? `<td class="n ct-est" title="${esc(p.t.from)}"><span class="est-val">${text}</span></td>`
         : `<td class="n" title="${esc(p.t.from)}">${text}</td>`;
       const storageCells = STORAGE_KINDS.map(k => {
-        if (k.key === "rest") return "<td></td>";
         const r = it.rates[k.key], q = r && r.parts.find(x => x.id === p.id);
         if (!q || !q.rate) return "<td></td>";
-        const v = q.years * q.rate.rate / 1024;
-        const title = `${q.rate.rate.toFixed(2)} GiB per simulated year, ${q.rate.own ? "measured from" : "estimated from"} ${q.rate.from}`;
+        const v = partTB(k.key, q, it.years);
+        const title = `${rateText(k.key, q.rate, it.years)}, ${q.rate.own ? "measured from" : "estimated from"} ${q.rate.from}`;
         return `<td class="n${q.rate.own ? "" : " ct-est"}" title="${esc(title)}">${q.rate.own ? fmtTB(v) : `<span class="est-val">${fmtTB(v)}</span>`}</td>`;
       }).join("");
       const label = p.key === "base" ? " " + BASE_TAG : p.key === "unknown" ? " output not known" : "";
@@ -1849,19 +1853,26 @@
   // elsewhere or Escape.
   // The link to a case's copy of its validation report, as progress.json gives it.
   const VALIDATION_LINK = /^validation\/[A-Za-z0-9._-]+\/index\.html$/;
+  // The link to cmip7validate's report on a simulation's cmor4cmip7 output, as progress.json
+  // gives it: its path from the page's directory.
+  const CMIP7VALIDATE_LINK = /^\.\.\/\.\.\/cmip7validate\/NorESM3-[A-Z]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/index\.html$/;
   // One case's chip in a CMORize cell, "#002 1–170", and the panel it opens: the case's
-  // years, its output directory, its CMORization issue and the version directories its files
-  // are in. For cmip7-prep the panel also gives the years each run was given and a link to
-  // the validation report, and until there is a report, how far cmip7-prep has got.
+  // years, its output directory, a link to its validation report, its CMORization issue and
+  // the version directories its files are in. For cmip7-prep the panel also gives the years
+  // each run was given, and until there is a report, how far cmip7-prep has got.
   function cmorCaseBox(row, step, { member, c, info }, byVariant){
     const tool = step.key === "cmoratm" ? "cmip7prep" : "cmor4cmip7";
     const box = document.createElement("details");
     box.className = "cmor-box";
     const summary = document.createElement("summary");
     const chip = document.createElement("span");
-    // A cmip7prep chip is filled in once the case has a validation report.
-    const report = tool === "cmip7prep" && VALIDATION_LINK.test(c.validationReport || "");
-    chip.className = "step-range" + (tool === "cmip7prep" && !report ? " no-report" : "");
+    // A chip is filled in once the case has a validation report: cmip7-prep's for the case,
+    // or cmip7validate's for the simulation's cmor4cmip7 output.
+    const reportLink = tool === "cmip7prep"
+      ? (VALIDATION_LINK.test(c.validationReport || "") ? c.validationReport : "")
+      : (CMIP7VALIDATE_LINK.test(c.cmor4cmip7Report || "") ? c.cmor4cmip7Report : "");
+    const report = !!reportLink;
+    chip.className = "step-range" + (report ? "" : " no-report");
     chip.textContent = `#${String(c.issue).padStart(3, "0")} ${yearSpans(info.years.length ? info.years : info.files)}`;
     summary.appendChild(chip);
     box.appendChild(summary);
@@ -1905,17 +1916,17 @@
       }
     }
     list("Output directory", [c.output[tool] || "None found yet."]);
-    // cmip7-prep's validation report, which nird_progress.py copies next to the page, says
-    // what is missing or wrong in the case's output.
-    if (tool === "cmip7prep"){
-      add("div", "cp-head", "Validation report");
-      const li = add("ul").appendChild(document.createElement("li"));
-      if (report){
-        li.appendChild(Object.assign(document.createElement("a"),
-          { href: c.validationReport, target: "_blank", rel: "noopener", textContent: "Open the validation report" }));
-      } else {
-        li.textContent = "None yet: cmip7-prep writes it to cmor/validation_reports/ in the output directory.";
-      }
+    // The validation report says what is missing or wrong in the output: cmip7-prep's, which
+    // nird_progress.py copies next to the page, or cmip7validate's, already on the web.
+    add("div", "cp-head", "Validation report");
+    const li = add("ul").appendChild(document.createElement("li"));
+    if (report){
+      li.appendChild(Object.assign(document.createElement("a"),
+        { href: reportLink, target: "_blank", rel: "noopener", textContent: "Open the validation report" }));
+    } else {
+      li.textContent = tool === "cmip7prep"
+        ? "None yet: cmip7-prep writes it to cmor/validation_reports/ in the output directory."
+        : `None yet: cmip7validate writes it to diagnostics/cmip7validate/NorESM3-${row.resolution}/${row.experiment}/${member.variant || "<variant>"}/.`;
     }
     add("div", "cp-head", "CMORization issue");
     const issues = add("ul");
@@ -3180,6 +3191,7 @@
         issue: c.issue, from, to, shownTo, output: c.cmorOutput || {},
         cmorIssues: c.cmorIssues || [],
         validationReport: c.validationReport || null,
+        cmor4cmip7Report: c.cmor4cmip7Report || null,
         cmoratm: {
           years: sorted(prepComplete),
           files: sorted(prepAny.concat(Object.values(prepVersions).flat())),
@@ -3377,14 +3389,14 @@
   }
   const updatedOn = data => `<b>${String(data.updated || "an unknown time").replace(/[<>&]/g, "")}</b>`;
 
-  // The line under it: when the spreadsheet the plan was built from was read.
+  // The line under it: the spreadsheet the plan was built from.
   (() => {
     const p = el("sheetStatus");
     const s = DEFAULT_SHEET;
     if (!s){ p.hidden = true; return; }
     const clean = v => String(v).replace(/[<>&"]/g, "");
     const sheet = `<a href="${clean(s.url)}" target="_blank" rel="noopener">NorESM3 CMIP7 experiments spreadsheet</a>`;
-    p.innerHTML = `Plan built from the ${sheet} as read at <b>${clean(s.read)}</b>.`;
+    p.innerHTML = `Plan built from the ${sheet}.`;
   })();
 
   // The plan is drawn at once, and the progress is filled in when progress.json arrives, so

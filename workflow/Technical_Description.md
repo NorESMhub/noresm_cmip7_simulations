@@ -415,7 +415,12 @@ and the directories its files are in. The script reads the variable and the
 years of each file from the file's name, e.g.
 `tos_tavg-u-hxy-sea_…_185001-185912.nc`, and a year counts as CMORized once
 every variable has a file for it. It does not check the files themselves:
-checking cmor4cmip7's output is left to cmor4cmip7.
+cmip7validate does, and writes a report for each simulation to
+`/nird/datalake/NS9560K/www/diagnostics/cmip7validate/NorESM3-<resolution>/<experiment>/<variant>/index.html`.
+That directory is already on the web, so the script doesn't copy the report: it
+gives each case whose simulation has one the report's path from the page's
+directory, and the page links to it. Every case of the simulation links to the
+same report.
 
 All the cases of a continued simulation share one cmor4cmip7 directory. The web
 page therefore gives each case only the years from its own `RUN_STARTDATE` up to
@@ -454,7 +459,11 @@ Restarts are not kept for every year, so they are counted by set
 instead: the script records the mean size of one set and the years between one
 set and the next, from the sets' dates. Storage cost then counts, for each
 member, one set for every so many years of the run, or a single set if the case
-keeps only one, and multiplies by the size of a set.
+keeps only one, and multiplies by the size of a set. A set is larger with hf
+output, since its history restart files hold more fields, so the size of a set
+comes from cases with the same output, in the same way as for history. A member
+with two outputs, such as historical's r1i1p1f1, shares its sets between them
+by their years.
 
 Measuring takes a long time, so a history or CMOR size that has
 already been measured over at least five years is kept from the previous
@@ -697,8 +706,9 @@ above the tables shows every run in the plan.
   has started on. Clicking the chip opens a panel with the case's output
   directory and a link to the case's validation report, which says what is
   missing or wrong.
-- Clicking a cmor4cmip7 chip opens a panel with the case's output directory
-  and the version directories its files are in.
+- Clicking a cmor4cmip7 chip opens a panel with the case's output directory,
+  the version directories its files are in and a link to cmip7validate's
+  report on the simulation. The chip is purple once there is a report.
 - Each run is costed from measured timings once there are any, separately for
   Olivia and Betzy. A run whose cases have timing files uses its own measured
   cost and throughput. Any other run uses the mean over all the cases of its
@@ -719,7 +729,6 @@ above the tables shows every run in the plan.
     members not started yet share one row. In CPU cost the row gives its
     members, member-years, cost, throughput and core-hours, and in Storage cost
     its members, member-years and storage. The run's row is their sum.
-    Restarts are not split.
   - A run with one member and one kind of output has one row, with a tag for
     its hf or aerosol output.
   - "Compute cost remaining" costs each run's years still to run by the output

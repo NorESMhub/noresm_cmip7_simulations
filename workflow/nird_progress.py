@@ -71,6 +71,10 @@ CMOR4CMIP7_DIR = "/nird/datapeak/NS9034K/.CMIP7/NorESM3-{resolution}/{experiment
 VALIDATION_REPORT = "cmor/validation_reports"
 VALIDATION_COPIES = "validation"
 
+# cmip7validate's report on cmor4cmip7's output, one for each simulation. It is already on the
+# web, so the page links to it where it is.
+CMIP7VALIDATE_DIR = "/nird/datalake/NS9560K/www/diagnostics/cmip7validate/NorESM3-{resolution}/{experiment}/{variant}"
+
 # The characters an issue's title may have.
 TITLE_CHARACTERS = re.compile(r"[A-Za-z0-9._-]+")
 
@@ -1327,8 +1331,7 @@ def main():
     # once, and the global means fill in on it as each case is read. It is written to a
     # temporary file first and then moved into place, so it is never seen half written.
     page = os.path.join(directory, "index.html")
-    sheet = {"url": f"{SHEET}/edit?gid={SHEET_TAB}#gid={SHEET_TAB}",
-             "read": datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")}
+    sheet = {"url": f"{SHEET}/edit?gid={SHEET_TAB}#gid={SHEET_TAB}"}
     sheet_text = fetch_sheet()
     try:
         text, _, sims, warnings = build_scheduler.page_text(sheet_text, sheet)
@@ -1397,6 +1400,11 @@ def main():
             d = CMOR4CMIP7_DIR.format(resolution=case["resolution"], experiment=experiment, variant=variant)
             if os.path.isdir(d):
                 output["cmor4cmip7"] = d
+            # The page links to cmip7validate's report by its path from the page's directory.
+            report = os.path.join(CMIP7VALIDATE_DIR.format(resolution=case["resolution"], experiment=experiment,
+                                                           variant=variant), "index.html")
+            if os.path.isfile(report):
+                case["cmor4cmip7Report"] = os.path.relpath(report, os.path.dirname(PROGRESS))
         if output:
             case["cmorOutput"] = output
         case["runScript"] = script
