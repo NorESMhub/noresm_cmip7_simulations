@@ -823,7 +823,7 @@
                 <li><b>where:</b> the progress script reads the simulation's variant directory, named from the case's resolution, experiment and variant, e.g. <code>/nird/datapeak/NS9034K/.CMIP7/NorESM3-LM/piControl/r1i1p1f1</code>, and every version below it. It takes the files whose names have the case's experiment and variant, e.g. <code>_piControl_r1i1p1f1_</code>;</li>
                 <li><b>which issue:</b> the variant directory holds the whole simulation, so every issue with the same experiment and variant shares it. Each file goes to an issue by its years, from the time range in its name, e.g. <code>_185001-185912.nc</code>. An issue covers the years from its run script's <code>RUN_STARTDATE</code> to the year before the next issue's. A simulation with one issue gets all the files;</li>
                 <li><b>years:</b> a year counts once every variable has a file for it. The chip shows the years that count, e.g. <code>#002 1–170</code>, or the years the files cover while no year counts. Clicking it shows the output directory and the version directories the files are in;</li>
-                <li><b>validation report:</b> once the simulation has one, the chip is purple, and its panel links to the report. cmip7validate writes it, already on the web, to the simulation's directory in <code>/nird/datalake/NS9560K/www/diagnostics/cmip7validate</code>, e.g. <code>NorESM3-LM/esm-flat10/r1i1p1f1/index.html</code>. Every case of the simulation links to the same report. Until there is one, the chip is not filled in.</li>
+                <li><b>validation reports:</b> once the simulation has one, the chip is purple, and its panel links to each, newest first. cmip7validate writes one for each version directory, already on the web, in <code>/nird/datalake/NS9560K/www/diagnostics/cmip7validate</code>, e.g. <code>NorESM3-LM/esm-piControl/r1i1p1f1/v20261126/index.html</code>. Every case of the simulation links to the same reports. Until there is one, the chip is not filled in.</li>
               </ul></li>
           </ul>
           <p class="wf-note">cmip7-prep and cmor4cmip7 lay out their output differently. That doesn't matter for publication: esg-prep links both into the structure ESGF needs. The CMORization and publication workflow, and the esg-prep command, will be added here as they are settled.</p>
@@ -1853,11 +1853,11 @@
   // elsewhere or Escape.
   // The link to a case's copy of its validation report, as progress.json gives it.
   const VALIDATION_LINK = /^validation\/[A-Za-z0-9._-]+\/index\.html$/;
-  // The link to cmip7validate's report on a simulation's cmor4cmip7 output, as progress.json
-  // gives it: its path from the page's directory.
-  const CMIP7VALIDATE_LINK = /^\.\.\/\.\.\/cmip7validate\/NorESM3-[A-Z]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/index\.html$/;
+  // The links to cmip7validate's reports on a simulation's cmor4cmip7 output, one for each
+  // version directory, as progress.json gives them: their paths from the page's directory.
+  const CMIP7VALIDATE_LINK = /^\.\.\/\.\.\/cmip7validate\/NorESM3-[A-Z]+\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/v\d{8}\/index\.html$/;
   // One case's chip in a CMORize cell, "#002 1–170", and the panel it opens: the case's
-  // years, its output directory, a link to its validation report, its CMORization issue and
+  // years, its output directory, links to its validation reports, its CMORization issue and
   // the version directories its files are in. For cmip7-prep the panel also gives the years
   // each run was given, and until there is a report, how far cmip7-prep has got.
   function cmorCaseBox(row, step, { member, c, info }, byVariant){
@@ -1867,11 +1867,12 @@
     const summary = document.createElement("summary");
     const chip = document.createElement("span");
     // A chip is filled in once the case has a validation report: cmip7-prep's for the case,
-    // or cmip7validate's for the simulation's cmor4cmip7 output.
-    const reportLink = tool === "cmip7prep"
-      ? (VALIDATION_LINK.test(c.validationReport || "") ? c.validationReport : "")
-      : (CMIP7VALIDATE_LINK.test(c.cmor4cmip7Report || "") ? c.cmor4cmip7Report : "");
-    const report = !!reportLink;
+    // or cmip7validate's for a version of the simulation's cmor4cmip7 output, newest first.
+    const reportLinks = tool === "cmip7prep"
+      ? (VALIDATION_LINK.test(c.validationReport || "") ? [["", c.validationReport]] : [])
+      : Object.entries(c.cmor4cmip7Reports || {}).filter(([, href]) => CMIP7VALIDATE_LINK.test(href))
+          .sort(([a], [b]) => b.localeCompare(a));
+    const report = reportLinks.length > 0;
     chip.className = "step-range" + (report ? "" : " no-report");
     chip.textContent = `#${String(c.issue).padStart(3, "0")} ${yearSpans(info.years.length ? info.years : info.files)}`;
     summary.appendChild(chip);
@@ -1918,16 +1919,15 @@
     list("Output directory", [c.output[tool] || "None found yet."]);
     // The validation report says what is missing or wrong in the output: cmip7-prep's, which
     // nird_progress.py copies next to the page, or cmip7validate's, already on the web.
-    add("div", "cp-head", "Validation report");
-    const li = add("ul").appendChild(document.createElement("li"));
-    if (report){
-      li.appendChild(Object.assign(document.createElement("a"),
-        { href: reportLink, target: "_blank", rel: "noopener", textContent: "Open the validation report" }));
-    } else {
-      li.textContent = tool === "cmip7prep"
-        ? "None yet: cmip7-prep writes it to cmor/validation_reports/ in the output directory."
-        : `None yet: cmip7validate writes it to diagnostics/cmip7validate/NorESM3-${row.resolution}/${row.experiment}/${member.variant || "<variant>"}/.`;
-    }
+    add("div", "cp-head", tool === "cmip7prep" ? "Validation report" : "Validation reports");
+    const reportList = add("ul");
+    reportLinks.forEach(([version, href]) => {
+      reportList.appendChild(document.createElement("li")).appendChild(Object.assign(document.createElement("a"),
+        { href, target: "_blank", rel: "noopener", textContent: version ? `Open the report on ${version}` : "Open the validation report" }));
+    });
+    if (!report) reportList.appendChild(document.createElement("li")).textContent = tool === "cmip7prep"
+      ? "None yet: cmip7-prep writes it to cmor/validation_reports/ in the output directory."
+      : `None yet: cmip7validate writes one to each version directory in diagnostics/cmip7validate/NorESM3-${row.resolution}/${row.experiment}/${member.variant || "<variant>"}/.`;
     add("div", "cp-head", "CMORization issue");
     const issues = add("ul");
     if (!c.cmorIssues.length) issues.appendChild(Object.assign(document.createElement("li"),
@@ -3191,7 +3191,7 @@
         issue: c.issue, from, to, shownTo, output: c.cmorOutput || {},
         cmorIssues: c.cmorIssues || [],
         validationReport: c.validationReport || null,
-        cmor4cmip7Report: c.cmor4cmip7Report || null,
+        cmor4cmip7Reports: c.cmor4cmip7Reports || {},
         cmoratm: {
           years: sorted(prepComplete),
           files: sorted(prepAny.concat(Object.values(prepVersions).flat())),

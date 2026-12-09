@@ -71,8 +71,9 @@ CMOR4CMIP7_DIR = "/nird/datapeak/NS9034K/.CMIP7/NorESM3-{resolution}/{experiment
 VALIDATION_REPORT = "cmor/validation_reports"
 VALIDATION_COPIES = "validation"
 
-# cmip7validate's report on cmor4cmip7's output, one for each simulation. It is already on the
-# web, so the page links to it where it is.
+# cmip7validate's reports on cmor4cmip7's output, one in each of a simulation's version
+# directories, vYYYYMMDD/index.html. They are already on the web, so the page links to them
+# where they are.
 CMIP7VALIDATE_DIR = "/nird/datalake/NS9560K/www/diagnostics/cmip7validate/NorESM3-{resolution}/{experiment}/{variant}"
 
 # The characters an issue's title may have.
@@ -1400,11 +1401,17 @@ def main():
             d = CMOR4CMIP7_DIR.format(resolution=case["resolution"], experiment=experiment, variant=variant)
             if os.path.isdir(d):
                 output["cmor4cmip7"] = d
-            # The page links to cmip7validate's report by its path from the page's directory.
-            report = os.path.join(CMIP7VALIDATE_DIR.format(resolution=case["resolution"], experiment=experiment,
-                                                           variant=variant), "index.html")
-            if os.path.isfile(report):
-                case["cmor4cmip7Report"] = os.path.relpath(report, os.path.dirname(PROGRESS))
+            # The page links to cmip7validate's report for each version by its path from the
+            # page's directory.
+            d = CMIP7VALIDATE_DIR.format(resolution=case["resolution"], experiment=experiment, variant=variant)
+            try:
+                versions_here = sorted(v for v in os.listdir(d) if VERSION_DIR.match(v))
+            except OSError:
+                versions_here = []
+            checked = {v: os.path.relpath(os.path.join(d, v, "index.html"), os.path.dirname(PROGRESS))
+                       for v in versions_here if os.path.isfile(os.path.join(d, v, "index.html"))}
+            if checked:
+                case["cmor4cmip7Reports"] = checked
         if output:
             case["cmorOutput"] = output
         case["runScript"] = script

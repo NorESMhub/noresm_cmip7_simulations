@@ -415,12 +415,13 @@ and the directories its files are in. The script reads the variable and the
 years of each file from the file's name, e.g.
 `tos_tavg-u-hxy-sea_…_185001-185912.nc`, and a year counts as CMORized once
 every variable has a file for it. It does not check the files themselves:
-cmip7validate does, and writes a report for each simulation to
-`/nird/datalake/NS9560K/www/diagnostics/cmip7validate/NorESM3-<resolution>/<experiment>/<variant>/index.html`.
-That directory is already on the web, so the script doesn't copy the report: it
-gives each case whose simulation has one the report's path from the page's
-directory, and the page links to it. Every case of the simulation links to the
-same report.
+cmip7validate does, and writes a report for each of a simulation's version
+directories to
+`/nird/datalake/NS9560K/www/diagnostics/cmip7validate/NorESM3-<resolution>/<experiment>/<variant>/<version>/index.html`.
+That directory is already on the web, so the script doesn't copy the reports: it
+gives each case the path of each of its simulation's reports from the page's
+directory, and the page links to them, newest first. Every case of the
+simulation links to the same reports.
 
 All the cases of a continued simulation share one cmor4cmip7 directory. The web
 page therefore gives each case only the years from its own `RUN_STARTDATE` up to
@@ -707,8 +708,9 @@ above the tables shows every run in the plan.
   directory and a link to the case's validation report, which says what is
   missing or wrong.
 - Clicking a cmor4cmip7 chip opens a panel with the case's output directory,
-  the version directories its files are in and a link to cmip7validate's
-  report on the simulation. The chip is purple once there is a report.
+  the version directories its files are in and links to cmip7validate's
+  reports on the simulation, one for each version. The chip is purple once there
+  is a report.
 - Each run is costed from measured timings once there are any, separately for
   Olivia and Betzy. A run whose cases have timing files uses its own measured
   cost and throughput. Any other run uses the mean over all the cases of its
