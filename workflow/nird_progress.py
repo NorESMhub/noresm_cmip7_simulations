@@ -44,7 +44,7 @@ SETTING_TYPES = {
     "repo": str, "cmor_repo": str, "runscripts_branch": str, "sheet": str, "sheet_tab": str,
     "progress": str, "case_dir": str, "cmip7prep_dir": str, "cmor4cmip7_dir": str,
     "cmip7validate_dir": str, "validation_report": str, "validation_copies": str,
-    "stale_log_hours": (int, float), "storage_years": int,
+    "report_types": list, "stale_log_hours": (int, float), "storage_years": int,
 }
 
 
@@ -64,7 +64,10 @@ def read_settings(path=SETTINGS_FILE):
         value = settings.get(k)
         if k in settings and (isinstance(value, bool) or not isinstance(value, kind)):
             problems.append(f"{k} is {value!r}, but must be "
-                            + ("text, in quotes if it is a number" if kind is str else "a number"))
+                            + {str: "text, in quotes if it is a number", list: "a list"}.get(kind, "a number"))
+    types = settings.get("report_types")
+    if isinstance(types, list) and not all(isinstance(t, str) and re.fullmatch(r"\.\w+", t) for t in types):
+        problems.append(f"report_types is {types!r}, but each must be an extension such as .html")
     if problems:
         sys.exit(f"{path}: " + "; ".join(problems))
     return settings
@@ -100,6 +103,7 @@ CMOR4CMIP7_DIR = SETTINGS["cmor4cmip7_dir"]
 CMIP7VALIDATE_DIR = SETTINGS["cmip7validate_dir"]
 VALIDATION_REPORT = SETTINGS["validation_report"]
 VALIDATION_COPIES = SETTINGS["validation_copies"]
+REPORT_TYPES = {t.lower() for t in SETTINGS["report_types"]}
 
 # A case's model date comes from the dated files that fit HIST_PATTERN in HIST_DIR.
 HIST_DIR = CASE_DIR + "/atm/hist"
@@ -847,22 +851,38 @@ def make_shared_dir(path, gid):
     share(path, gid, SHARED_DIR)
 
 
+def report_file(path):
+    """Whether path is a file to publish from a validation report: a regular file, not a link,
+    whose extension is one of REPORT_TYPES."""
+    return (os.path.isfile(path) and not os.path.islink(path)
+            and os.path.splitext(path)[1].lower() in REPORT_TYPES)
+
+
 def sync_report(source, dest, gid):
-    """Makes dest a copy of the directory source: copies each file that dest lacks or has at
-    another size or modification time, and removes from dest what source no longer has.
-    What it makes is shared as share() does, and each file is copied to a temporary file
-    and then moved into place, so that it can replace a file another user copied.
+    """Makes dest a copy of the report files in the directory source, as report_file() picks
+    them: copies each that dest lacks or has at another size or modification time, and
+    removes from dest what is not a report file in source. What it makes is shared as share()
+    does, and each file is copied to a temporary file and then moved into place, so that it
+    can replace a file another user copied. Returns the paths, below source, of the files it
+    left out.
 
     source: a case's validation report directory, <cmip7-prep output>/cmor/validation_reports.
-    dest: where its copy goes, validation/<case> next to progress.json. It is created if it
-      doesn't exist.
+    dest: where its copy goes, validation/<case> next to progress.json, on the web. It is
+      created if it doesn't exist.
     gid: the group of the directory progress.json is in."""
+    left_out = []
     for root, dirs, files in os.walk(source):
         target = os.path.normpath(os.path.join(dest, os.path.relpath(root, source)))
         make_shared_dir(target, gid)
+        # A link to a directory is listed in dirs, and os.walk doesn't follow it.
+        left_out += [os.path.relpath(os.path.join(root, d), source) for d in dirs
+                     if os.path.islink(os.path.join(root, d))]
         for name in files:
             src = os.path.join(root, name)
             dst = os.path.join(target, name)
+            if not report_file(src):
+                left_out.append(os.path.relpath(src, source))
+                continue
             # The source's stat also gives its times to the copy, below.
             s = os.stat(src)
             d = os.stat(dst) if os.path.isfile(dst) else None
@@ -880,10 +900,11 @@ def sync_report(source, dest, gid):
     for root, dirs, files in os.walk(dest, topdown=False):
         original = os.path.join(source, os.path.relpath(root, dest))
         for name in files:
-            if not os.path.isfile(os.path.join(original, name)):
+            if not report_file(os.path.join(original, name)):
                 os.remove(os.path.join(root, name))
-        if not os.path.isdir(original):
+        if not os.path.isdir(original) or os.path.islink(original):
             os.rmdir(root)
+    return left_out
 
 
 _cmor_files = {}
@@ -1559,7 +1580,11 @@ def main():
         if case.get("case") not in reports:
             continue
         try:
-            sync_report(reports[case["case"]], os.path.join(copies, case["case"]), gid)
+            left_out = sync_report(reports[case["case"]], os.path.join(copies, case["case"]), gid)
+            if left_out:
+                print(f"note: #{case['issue']}'s validation report has {len(left_out)} file(s) that are links or "
+                      f"not of the report_types in nird_progress.yaml, so not published: "
+                      + ", ".join(left_out[:5]) + (", …" if len(left_out) > 5 else ""))
         except OSError as e:
             del case["validationReport"]
             print(f"warning: #{case['issue']}'s validation report could not be copied: {e}")

@@ -118,7 +118,7 @@ from GitHub, and what is read from NIRD.
 | `scheduler_template.html` | It holds the web page's layout, text and JavaScript, and becomes `index.html`. Its JavaScript reads `progress.json` and fills in the tracker. | Its JavaScript runs in the browser each time the web page is opened. |
 | `setup_nird.sh` | It loads the modules on NIRD and activates the Python environment that `nird_progress.py` needs. It must be sourced, `source workflow/setup_nird.sh`, so the environment stays in the shell. | Before running `nird_progress.py` on NIRD, in the same shell. |
 | `global_means.py` | It reads `global_means.yaml` and computes a case's global annual values from its history files, with one reader for each realm: `atm` for CAM, `lnd` for CLM, `ocn` for BLOM and `glc` for CISM. It doesn't depend on the rest of the tracker, so it can be used on its own, for example from a notebook. | `nird_progress.py` imports it. A new realm is a reader added to its `REALMS` and a list added to `global_means.yaml`. |
-| `nird_progress.yaml` | It holds the settings `nird_progress.py` runs with: the GitHub repositories and the run scripts' branch, the spreadsheet and its tab, the paths on NIRD it reads and writes, and how long a cmip7-prep log may go unchanged before the run may have stopped. How files and names are read stays in the script. | `nird_progress.py` reads it on every run, and stops with a message if a setting is missing, unknown or of the wrong type. |
+| `nird_progress.yaml` | It holds the settings `nird_progress.py` runs with: the GitHub repositories and the run scripts' branch, the spreadsheet and its tab, the paths on NIRD it reads and writes, the kinds of file it publishes from the validation reports, and how long a cmip7-prep log may go unchanged before the run may have stopped. How files and names are read stays in the script. | `nird_progress.py` reads it on every run, and stops with a message if a setting is missing, unknown or of the wrong type. |
 | `global_means.yaml` | It lists the variables whose global annual values the page plots, in four lists: `atm`, from the CAM history files, where a name can be a sum or difference such as `FSNT-FLNT`, or one month of each year such as `ICEFRAC@Mar`, `lnd`, from the CLM history files, `ocn`, from the BLOM history files, and `glc`, from Greenland's CISM history files. Each has a name, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
 
 ### `build_scheduler.py`
@@ -406,7 +406,10 @@ in the case's directory in `cmip7prep/`. That directory is not served on the web
 the script copies each case's report next to `progress.json`, to
 `validation/<case>/`, and the page links to the copy. On each run it copies only
 the files that are new or have changed, by size and modification time, and
-removes from the copy what the report no longer has. A report that can't be
+removes from the copy what the report no longer has. Since the copy is on the
+web, only regular files of the `report_types` in `nird_progress.yaml`, such as
+`.html`, `.js` and `.png`, are copied. Links and other files are left out, and
+the run prints a note naming them. A report that can't be
 copied, for example when the disk is full, leaves its case without a link and
 prints a warning; the rest of the tracker is still updated.
 
