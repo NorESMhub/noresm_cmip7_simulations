@@ -1,3 +1,38 @@
+# Running the tracker
+
+The tracker is the
+[NorESM3 CMIP7 Simulation Tracker Dashboard](https://ns9560k.web.sigma2.no/datalake/diagnostics/noresm/cmip7_planning/index.html).
+It is updated by running `nird_progress.py` on NIRD, from the repository's
+clone:
+
+```bash
+cd /projects/NS9560K/www/diagnostics/noresm/noresm_cmip7_simulations
+git pull
+source workflow/setup_nird.sh
+python3 -I workflow/nird_progress.py
+```
+
+- `setup_nird.sh` loads the modules and activates the Python environment the
+  script needs. It must be sourced in the same shell.
+- The script reads the GitHub issues, the run scripts, the spreadsheet and the
+  case and CMORization directories on NIRD. It then writes `progress.json` and
+  `index.html` in the page's directory. Run it after new output reaches NIRD,
+  or after the spreadsheet changes.
+- The script's inputs are in two files next to it: `nird_progress.yaml` holds
+  the repositories, the spreadsheet and the paths on NIRD, and
+  `global_means.yaml` lists the variables the global integrals views plot.
+- To try a change without touching the published page, give the script
+  another path for `progress.json`, in a directory that exists. `index.html`
+  is written next to it:
+
+  ```bash
+  mkdir -p ~/tracker_test
+  python3 -I workflow/nird_progress.py ~/tracker_test/progress.json
+  ```
+
+What the script needs, what it does, and its arguments are described in
+[Technical_Description.md](Technical_Description.md#nird_progresspy).
+
 # Overview
 
 > **The experiment name links the sheet to the simulations.**
