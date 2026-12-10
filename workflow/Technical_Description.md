@@ -91,10 +91,10 @@ from GitHub, and what is read from NIRD.
 
 ### Requirements
 
-- The scripts need Python 3.8 or later and use the Python standard library,
-  except that `global_means.py` needs netCDF4, numpy and yaml to read the
-  global means. Without any one of them `nird_progress.py` keeps the global
-  means from the last run and says so. On NIRD, `source
+- The scripts need Python 3.8 or later, the Python standard library and yaml,
+  which `nird_progress.py` reads its settings with. `global_means.py` also
+  needs netCDF4 and numpy to read the global means. Without them
+  `nird_progress.py` keeps the global means from the last run and says so. On NIRD, `source
   workflow/setup_nird.sh` loads the modules and activates a Python environment
   with all three.
 - The scripts are run on NIRD, in the repository's clone at
@@ -118,6 +118,7 @@ from GitHub, and what is read from NIRD.
 | `scheduler_template.html` | It holds the web page's layout, text and JavaScript, and becomes `index.html`. Its JavaScript reads `progress.json` and fills in the tracker. | Its JavaScript runs in the browser each time the web page is opened. |
 | `setup_nird.sh` | It loads the modules on NIRD and activates the Python environment that `nird_progress.py` needs. It must be sourced, `source workflow/setup_nird.sh`, so the environment stays in the shell. | Before running `nird_progress.py` on NIRD, in the same shell. |
 | `global_means.py` | It reads `global_means.yaml` and computes a case's global annual values from its history files, with one reader for each realm: `atm` for CAM, `lnd` for CLM, `ocn` for BLOM and `glc` for CISM. It doesn't depend on the rest of the tracker, so it can be used on its own, for example from a notebook. | `nird_progress.py` imports it. A new realm is a reader added to its `REALMS` and a list added to `global_means.yaml`. |
+| `nird_progress.yaml` | It holds the settings `nird_progress.py` runs with: the GitHub repositories and the run scripts' branch, the spreadsheet and its tab, the paths on NIRD it reads and writes, and how long a cmip7-prep log may go unchanged before the run may have stopped. How files and names are read stays in the script. | `nird_progress.py` reads it on every run, and stops with a message if a setting is missing, unknown or of the wrong type. |
 | `global_means.yaml` | It lists the variables whose global annual values the page plots, in four lists: `atm`, from the CAM history files, where a name can be a sum or difference such as `FSNT-FLNT`, or one month of each year such as `ICEFRAC@Mar`, `lnd`, from the CLM history files, `ocn`, from the BLOM history files, and `glc`, from Greenland's CISM history files. Each has a name, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
 
 ### `build_scheduler.py`
@@ -163,8 +164,8 @@ changed by editing it there, and the code `nird_progress.py` uses to build
 
 `nird_progress.py` generates `progress.json`, and then the web page,
 `index.html`, in the same directory. On NIRD it is always run with no
-arguments, as follows. The paths on NIRD that it reads and writes are set at the
-top of the script. Before it runs, `workflow/setup_nird.sh` is sourced, in the
+arguments, as follows. The paths on NIRD that it reads and writes are set in
+`nird_progress.yaml`, next to it. Before it runs, `workflow/setup_nird.sh` is sourced, in the
 same shell, to load the modules and activate the Python environment with
 netCDF4, numpy and yaml.
 
@@ -390,7 +391,8 @@ directory, a link to the report, which says what is missing or wrong, the
 CMORization issue and the version directories of its files. Until there is a
 report, the chip is not filled in, and its panel also shows how far each set
 has got: the step whose log was written last and when. If that step isn't listed and its
-log hasn't changed for two hours, the page says it may have stopped.
+log hasn't changed for two hours, `stale_log_hours` in `nird_progress.yaml`, the
+page says it may have stopped.
 
 A set of years counts as CMORized once it has finished every `cmor-` step that
 any set of the same simulation has run. So a set in which one realm failed does
@@ -467,7 +469,8 @@ with two outputs, such as historical's r1i1p1f1, shares its sets between them
 by their years.
 
 Measuring takes a long time, so a history or CMOR size that has
-already been measured over at least five years is kept from the previous
+already been measured over at least five years, `storage_years` in
+`nird_progress.yaml`, is kept from the previous
 `progress.json`, as long as the issue's case is the same; a case whose name has
 changed is measured again. cmip7-prep's CMOR files are the
 exception: cmip7-prep writes them a realm at a time, so they are measured again

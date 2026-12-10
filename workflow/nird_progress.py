@@ -29,16 +29,56 @@ import build_scheduler  # noqa: E402
 # The global means are read by global_means.py, next to this script.
 import global_means  # noqa: E402
 
+try:
+    import yaml
+except ImportError:
+    sys.exit("nird_progress.py needs the yaml package to read nird_progress.yaml; "
+             "source workflow/setup_nird.sh first")
+
+# The script's settings, next to it: the repositories and the spreadsheet it reads, where things
+# are on NIRD, and two thresholds. Each is described there.
+SETTINGS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nird_progress.yaml")
+
+# Each setting and what it must be.
+SETTING_TYPES = {
+    "repo": str, "cmor_repo": str, "runscripts_branch": str, "sheet": str, "sheet_tab": str,
+    "progress": str, "case_dir": str, "cmip7prep_dir": str, "cmor4cmip7_dir": str,
+    "cmip7validate_dir": str, "validation_report": str, "validation_copies": str,
+    "stale_log_hours": (int, float), "storage_years": int,
+}
+
+
+def read_settings(path=SETTINGS_FILE):
+    """{name: value}: the settings in path. Exits with a message if the file can't be read, or
+    a setting is missing, unknown, or not of the type SETTING_TYPES gives it."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            settings = yaml.safe_load(f)
+    except (OSError, yaml.YAMLError) as e:
+        sys.exit(f"{path} could not be read: {e}")
+    if not isinstance(settings, dict):
+        sys.exit(f"{path} has no settings")
+    problems = [f"{k} is missing" for k in SETTING_TYPES if k not in settings]
+    problems += [f"{k} is not a setting" for k in settings if k not in SETTING_TYPES]
+    for k, kind in SETTING_TYPES.items():
+        value = settings.get(k)
+        if k in settings and (isinstance(value, bool) or not isinstance(value, kind)):
+            problems.append(f"{k} is {value!r}, but must be "
+                            + ("text, in quotes if it is a number" if kind is str else "a number"))
+    if problems:
+        sys.exit(f"{path}: " + "; ".join(problems))
+    return settings
+
+
+SETTINGS = read_settings()
+
 # Each case's global annual means as read so far, next to progress.json. It is written after
 # each case, so a run that is stopped keeps what it has read, and the next run starts from it.
 MEANS_FILE = "global_means.json"
 
-REPO = "NorESMhub/noresm_cmip7_simulations"
-
-# The NorESM3 CMIP7 experiments spreadsheet and its DECK_FASTTRACK tab, which the page's runs
-# come from. It is read on every run, so it must stay readable by anyone with the link.
-SHEET = "https://docs.google.com/spreadsheets/d/1PZQHmOHVENJeCqwSfk4wfp8okQXw60Bv"
-SHEET_TAB = "13331701"
+REPO = SETTINGS["repo"]
+SHEET = SETTINGS["sheet"]
+SHEET_TAB = SETTINGS["sheet_tab"]
 
 
 class Failed(Exception):
@@ -52,29 +92,18 @@ class Failed(Exception):
         self.page = page
 
 
-# Where things are on NIRD. {case} is a case's name; {resolution}, {experiment} and
-# {variant} are its simulation's.
-PROGRESS = "/nird/datalake/NS9560K/www/diagnostics/noresm/cmip7_planning/progress.json"
-CASE_DIR = "/nird/datalake/NS9560K/noresm3/cases/{case}"
+# Where things are on NIRD, from nird_progress.yaml, which describes each.
+PROGRESS = SETTINGS["progress"]
+CASE_DIR = SETTINGS["case_dir"]
+CMIP7PREP_DIR = SETTINGS["cmip7prep_dir"]
+CMOR4CMIP7_DIR = SETTINGS["cmor4cmip7_dir"]
+CMIP7VALIDATE_DIR = SETTINGS["cmip7validate_dir"]
+VALIDATION_REPORT = SETTINGS["validation_report"]
+VALIDATION_COPIES = SETTINGS["validation_copies"]
 
 # A case's model date comes from the dated files that fit HIST_PATTERN in HIST_DIR.
 HIST_DIR = CASE_DIR + "/atm/hist"
 HIST_PATTERN = "*.cam.i.*.nc"
-
-# Each tool's CMORized output: cmip7-prep's for each case, and cmor4cmip7's for each
-# simulation, shared by all its cases.
-CMIP7PREP_DIR = "/nird/datapeak/NS9560K/noresm3/cmip7prep/{case}"
-CMOR4CMIP7_DIR = "/nird/datapeak/NS9034K/.CMIP7/NorESM3-{resolution}/{experiment}/{variant}"
-
-# cmip7-prep's validation report, below its output directory, and where the tracker keeps a
-# copy of each case's, below the directory of progress.json, so the page can link to it.
-VALIDATION_REPORT = "cmor/validation_reports"
-VALIDATION_COPIES = "validation"
-
-# cmip7validate's reports on cmor4cmip7's output, one in each of a simulation's version
-# directories, vYYYYMMDD/index.html. They are already on the web, so the page links to them
-# where they are.
-CMIP7VALIDATE_DIR = "/nird/datalake/NS9560K/www/diagnostics/cmip7validate/NorESM3-{resolution}/{experiment}/{variant}"
 
 # The characters an issue's title may have.
 TITLE_CHARACTERS = re.compile(r"[A-Za-z0-9._-]+")
@@ -125,16 +154,15 @@ COMPLETED = re.compile(r"completed_steps_(\d+)-(\d+)\.json$")
 LOG_YEARS = re.compile(r"(\d+)-(\d+)")
 
 # How long a running step's log may go unchanged before the tracker says the run may have
-# stopped. A step can write nothing for most of an hour, e.g. while it makes one batch of
-# daily time series.
-STALE_LOG = datetime.timedelta(hours=2)
+# stopped.
+STALE_LOG = datetime.timedelta(hours=SETTINGS["stale_log_hours"])
 
 # A CMOR file's variable and the years of its time range, before .nc:
 # so_Omon_NorESM3_piControl_r1i1p1f1_gn_000101-001012.nc
 CMOR_FILE = re.compile(r"^(.+)_(\d{4})\d*-(\d{4})\d*\.nc$")
 
 # A kind of output measured over at least this many years is not measured again.
-STORAGE_YEARS = 5
+STORAGE_YEARS = SETTINGS["storage_years"]
 
 # Sizes are in binary units, as NIRD's quotas are: GiB here, and TiB on the page.
 BYTES_PER_GIB = 2**30
@@ -153,12 +181,12 @@ NAME_DATE = re.compile(r"(?<!\d)(\d{4})(?:\d{2}|\d{4})?(?:-\d{2}(?:-\d{2}(?:-\d{
 
 # The CMORization issues, each naming the cases it CMORizes, and the CMOR tag version in its
 # description, on the line after its label: "**cmor tag version (decided by ...)**\n20261109".
-CMOR_REPO = "NorESMhub/CMIP7_CMOR-Publish"
+CMOR_REPO = SETTINGS["cmor_repo"]
 CMOR_TAG_VERSION = re.compile(r"cmor[ \t]+tag[ \t]+version[^\d]{0,300}?\bv?(\d{8})\b", re.I)
 
 # The run scripts are on this branch, below scripts/, each named after its case's issue:
 # DECK/piControl/011.piControl.LM.beta28.r1i1p1f1.20261102.sh is #11's.
-RUNSCRIPTS_BRANCH = "CMIP7_Runscripts"
+RUNSCRIPTS_BRANCH = SETTINGS["runscripts_branch"]
 SCRIPT_ISSUE = re.compile(r"^0*(\d+)\..*\.sh$")
 
 # The settings read from a run script's ./xmlchange lines, and the names they are written under.
