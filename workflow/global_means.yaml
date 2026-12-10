@@ -10,7 +10,8 @@
 #
 # atm: from the monthly CAM history files, <case>.cam.h0a.YYYY-MM.nc, each column weighted by its
 # area, area(ncol), and each month by its days. A name is a variable on (time, ncol), or a sum or
-# difference of such variables, such as FSNT-FLNT.
+# difference of such variables, such as FSNT-FLNT. A name ending in @ and a month, such as
+# ICEFRAC@Mar, is that month's global mean each year instead of the annual mean.
 atm:
   - name: TREFHT
     label: Reference height temperature
@@ -45,8 +46,11 @@ atm:
   - name: emis_SALT
     label: Sea salt emission
     units: kg/m2/s
-  - name: ICEFRAC
-    label: Sea-ice fraction
+  - name: ICEFRAC@Mar
+    label: Sea-ice fraction in March
+    units: fraction
+  - name: ICEFRAC@Sep
+    label: Sea-ice fraction in September
     units: fraction
 
 # lnd: from CLM's h0a history files, <case>.clm2.h0a.YYYY-MM-DD-SSSSS.nc, each named by the end of

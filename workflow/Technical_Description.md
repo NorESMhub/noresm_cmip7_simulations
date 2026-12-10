@@ -118,7 +118,7 @@ from GitHub, and what is read from NIRD.
 | `scheduler_template.html` | It holds the web page's layout, text and JavaScript, and becomes `index.html`. Its JavaScript reads `progress.json` and fills in the tracker. | Its JavaScript runs in the browser each time the web page is opened. |
 | `setup_nird.sh` | It loads the modules on NIRD and activates the Python environment that `nird_progress.py` needs. It must be sourced, `source workflow/setup_nird.sh`, so the environment stays in the shell. | Before running `nird_progress.py` on NIRD, in the same shell. |
 | `global_means.py` | It reads `global_means.yaml` and computes a case's global annual values from its history files, with one reader for each realm: `atm` for CAM, `lnd` for CLM, `ocn` for BLOM and `glc` for CISM. It doesn't depend on the rest of the tracker, so it can be used on its own, for example from a notebook. | `nird_progress.py` imports it. A new realm is a reader added to its `REALMS` and a list added to `global_means.yaml`. |
-| `global_means.yaml` | It lists the variables whose global annual values the page plots, in four lists: `atm`, from the CAM history files, where a name can be a sum or difference such as `FSNT-FLNT`, `lnd`, from the CLM history files, `ocn`, from the BLOM history files, and `glc`, from Greenland's CISM history files. Each has a name, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
+| `global_means.yaml` | It lists the variables whose global annual values the page plots, in four lists: `atm`, from the CAM history files, where a name can be a sum or difference such as `FSNT-FLNT`, or one month of each year such as `ICEFRAC@Mar`, `lnd`, from the CLM history files, `ocn`, from the BLOM history files, and `glc`, from Greenland's CISM history files. Each has a name, a label and its units. | `nird_progress.py` reads it on every run. A variable added to it is read for every year of every case on the next run. |
 
 ### `build_scheduler.py`
 
@@ -525,6 +525,10 @@ The `atm` variables come from CAM's monthly history files in
   several variables at once costs about as much as adding one.
 - A year's mean weights each month by its days in the no-leap calendar.
 - A year is read only once all twelve of its files are on NIRD.
+- A name ending in `@` and a month, such as `ICEFRAC@Mar`, is that month's
+  global mean each year rather than the annual mean. It is read once that
+  month's file is on NIRD. The sea-ice fraction is listed for March and
+  September, near the seasonal extremes of sea ice.
 
 The `lnd` variables come from CLM's h0a history files in
 `/nird/datalake/NS9560K/noresm3/cases/<case>/lnd/hist`, named

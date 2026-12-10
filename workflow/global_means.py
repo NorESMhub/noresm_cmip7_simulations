@@ -4,7 +4,7 @@ The variables are listed in global_means.yaml, next to this module, with one lis
 realm in REALMS. Each realm reads its own history files in a case's directory:
 
   atm  CAM's monthly files, <case>.cam.h0a.YYYY-MM.nc in atm/hist: each column weighted by its
-       area, and each month by its days.
+       area, and each month by its days, or one month of each year, such as ICEFRAC@Mar.
   lnd  CLM's h0a files, <case>.clm2.h0a.YYYY-MM-DD-SSSSS.nc in lnd/hist: each variable summed
        over the land area of the grid cells, and each file weighted by the days it averages.
   ocn  BLOM's yearly files, <case>.blom.hy.YYYY.nc in ocn/hist: BLOM's own global averages,
@@ -67,6 +67,18 @@ ATM_DIGITS = 6
 # A name in the atm list: a history variable, or a sum or difference of them such as FSNT-FLNT.
 FORMULA = re.compile(r"\w+(?:[+-]\w+)*")
 
+# A name may end in @ and a month, such as ICEFRAC@Mar, for that month's global mean each year
+# rather than the annual mean.
+MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+ATM_NAME = re.compile(FORMULA.pattern + r"(?:@(?:" + "|".join(MONTH_NAMES) + "))?")
+
+
+def atm_month(name):
+    """(formula, month): the formula a name in the atm list reads, and the month, 1 to 12, it
+    is read for, or None for the annual mean, e.g. "ICEFRAC@Mar" gives ("ICEFRAC", 3)."""
+    formula, _, month = name.partition("@")
+    return formula, MONTH_NAMES.index(month) + 1 if month else None
+
 
 def formula_terms(name):
     """[(sign, variable)]: the history variables a name adds or subtracts, e.g. "FSNT-FLNT"
@@ -103,10 +115,11 @@ def monthly_atm_means(path, names):
 
 def annual_atm_means(directory, names, kept, warn):
     """{name: [[year, mean], ...]}: each variable's global annual mean for each year that has
-    all twelve monthly history files, each month weighted by its days. A year in kept,
-    {name: {year: mean}} from the last run, is not read again. A year with a file that can't
-    be read is left out, and so is a variable the files don't have; warn(message) is called
-    for each.
+    all twelve monthly history files, each month weighted by its days. A name ending in a
+    month, such as ICEFRAC@Mar, is that month's global mean instead, for each year that has
+    its file. A year in kept, {name: {year: mean}} from the last run, is not read again. A
+    year with a file that can't be read is left out, and so is a variable the files don't
+    have; warn(message) is called for each.
 
     directory: the case's atm/hist directory."""
     months = {}
@@ -117,19 +130,37 @@ def annual_atm_means(directory, names, kept, warn):
     absent = set()
     for year, files in sorted(months.items()):
         needed = [n for n in names if year not in means[n] and n not in absent]
-        if not needed or set(files) != set(range(1, 13)):
+        full_year = set(files) == set(range(1, 13))
+        annual = [n for n in needed if atm_month(n)[1] is None and full_year]
+        monthly = [n for n in needed if atm_month(n)[1] in files]
+        if not annual and not monthly:
             continue
-        totals = {n: [] for n in needed}
+        totals = {n: [] for n in annual}
+        values = {}
         try:
             for month, name in files.items():
-                for n, mean in monthly_atm_means(os.path.join(directory, name), needed).items():
-                    totals[n].append(MONTH_DAYS[month - 1] * mean)
+                here = annual + [n for n in monthly if atm_month(n)[1] == month]
+                if not here:
+                    continue
+                file_means = monthly_atm_means(os.path.join(directory, name),
+                                               {atm_month(n)[0] for n in here})
+                for n in here:
+                    mean = file_means.get(atm_month(n)[0])
+                    if mean is None:
+                        continue
+                    if n in totals:
+                        totals[n].append(MONTH_DAYS[month - 1] * mean)
+                    else:
+                        values[n] = mean
         except (OSError, RuntimeError, KeyError, ValueError, IndexError) as e:
             warn(f"year {year}'s monthly history files could not be read: {e}")
             continue
         for n, parts in totals.items():
             if len(parts) == 12:
-                means[n][year] = float(f"{sum(parts) / sum(MONTH_DAYS):.{ATM_DIGITS}g}")
+                values[n] = sum(parts) / sum(MONTH_DAYS)
+        for n in annual + monthly:
+            if n in values:
+                means[n][year] = float(f"{values[n]:.{ATM_DIGITS}g}")
             else:
                 absent.add(n)
     if absent:
@@ -543,8 +574,8 @@ def annual_lnd_means(directory, names, kept, warn, file_units):
 #   digits:  the significant figures its values are kept to
 Realm = collections.namedtuple("Realm", "hist read files name example digits")
 REALMS = {
-    "atm": Realm("atm/hist", annual_atm_means, "its monthly CAM history files", FORMULA,
-                 '"- name: TREFHT" or "- name: FSNT-FLNT"', ATM_DIGITS),
+    "atm": Realm("atm/hist", annual_atm_means, "its monthly CAM history files", ATM_NAME,
+                 '"- name: TREFHT", "- name: FSNT-FLNT" or "- name: ICEFRAC@Mar"', ATM_DIGITS),
     "lnd": Realm("lnd/hist", annual_lnd_means, "its CLM h0a history files", re.compile(r"\w+"),
                  '"- name: TOTSOMC"', LND_DIGITS),
     "ocn": Realm("ocn/hist", annual_ocn_means, "its yearly BLOM history files", re.compile(r"\w+"),

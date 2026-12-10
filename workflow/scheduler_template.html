@@ -2580,8 +2580,16 @@
   // written before there were ocean variables has no realm and is an atmosphere one. Only the
   // cases ticked in the view by case are shown, or every case when none is ticked.
   const globalMeanName = { atm: null, lnd: null, ocn: null, glc: null };
+  // The months an atm name such as ICEFRAC@Mar can end in, by name.
+  const MONTH_LONG = { Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June",
+    Jul: "July", Aug: "August", Sep: "September", Oct: "October", Nov: "November", Dec: "December" };
   const REALM_SOURCE = {
-    atm: name => `The global annual mean of ${name}, with each column weighted by its area, from each case's monthly CAM history files. `,
+    atm: name => {
+      const [formula, month] = name.split("@");
+      return month
+        ? `The global mean of ${formula} in ${MONTH_LONG[month] || month} of each year, with each column weighted by its area, from each case's monthly CAM history files. `
+        : `The global annual mean of ${name}, with each column weighted by its area, from each case's monthly CAM history files. `;
+    },
     lnd: name => `The global annual total of ${name} over land, from each case's CLM h0a history files: each file's total, by the formula below, averaged over the year with each file weighted by the days it averages. `,
     ocn: name => `The annual value of ${name} from each case's yearly BLOM history files. `,
     glc: name => `The annual value of ${name} for Greenland from each case's ${name.endsWith("_tavg") ? "CISM h0a files of annual averages" : "CISM h0i files, each giving the year before its date"}. Rate maps are integrated over the ice sheet's grid. `,
@@ -2643,9 +2651,10 @@
       .filter(g => g.series.length);
     if (!groups.length){
       const none = document.createElement("p"); none.className = "sim-index-hint";
+      const what = v.name.includes("@") ? `a year's ${v.name}` : `a full year of ${v.name}`;
       none.textContent = selectedCases.size
-        ? `None of the ticked cases has a full year of ${v.name} read yet.`
-        : `No case has a full year of ${v.name} read yet.`;
+        ? `None of the ticked cases has ${what} read yet.`
+        : `No case has ${what} read yet.`;
       simTables.appendChild(none);
       return;
     }
