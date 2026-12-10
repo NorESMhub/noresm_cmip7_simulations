@@ -5,6 +5,8 @@ realm in REALMS. Each realm reads its own history files in a case's directory:
 
   atm  CAM's monthly files, <case>.cam.h0a.YYYY-MM.nc in atm/hist: each column weighted by its
        area, and each month by its days.
+  lnd  CLM's h0a files, <case>.clm2.h0a.YYYY-MM-DD-SSSSS.nc in lnd/hist: each variable summed
+       over the land area of the grid cells, and each file weighted by the days it averages.
   ocn  BLOM's yearly files, <case>.blom.hy.YYYY.nc in ocn/hist: BLOM's own global averages,
        and quantities computed from its diagnostics, such as the AMOC at 26.5N.
   glc  CISM's yearly files for Greenland in glc/hist, <case>.cism.gris.h0a.YYYY.nc for the time
@@ -396,6 +398,142 @@ def annual_glc_means(directory, names, kept, warn):
     return {n: [[y, means[n][y]] for y in sorted(means[n])] for n in names if means[n]}
 
 
+# Land: CLM's h0a history files, <case>.clm2.h0a.YYYY-MM-DD-SSSSS.nc. A file is named by the end
+# of the time it averages, so a monthly file dated 0306-02-01-00000 averages January 306, and one
+# dated 0307-01-01-00000 averages December 306.
+LND_FILE = re.compile(r"\.clm2\.h0a\.(\d{4,})-(\d{2})-(\d{2})-(\d{5})\.nc$")
+
+# The significant figures land's values are kept to. Soil carbon is about 1.5e3 PgC and changes
+# by a fraction of a PgC from year to year.
+LND_DIGITS = 8
+
+# The days in the model's no-leap year: a year's value is read once its files average all of them.
+YEAR_DAYS = 365
+
+# A land variable is per m2 of land, so it is summed over the land area of each grid cell, its
+# area in km2 times its land fraction, and given in PgC, or PgC/yr for a flux, by the units CLM
+# writes it in, its file_units in global_means.yaml. A flux in kg of CO2 is given in kg of carbon,
+# by the molar masses of carbon and CO2.
+#   LND_MASS:  each mass unit, with its factor to Pg and how a formula writes that factor
+#   LND_UNITS: each of CLM's units, as (mass unit, whether it is per second, whether it is CO2)
+C_PER_CO2 = 12.011 / 44.0095
+LND_MASS = {"kg": (1e-12, "10⁻¹² Pg/kg"), "g": (1e-15, "10⁻¹⁵ Pg/g")}
+LND_UNITS = {
+    "kg m-2": ("kg", False, False), "kg/m2": ("kg", False, False),
+    "kgC/m2": ("kg", False, False), "kgC/m^2": ("kg", False, False),
+    "g m-2": ("g", False, False), "g/m2": ("g", False, False),
+    "gC/m2": ("g", False, False), "gC/m^2": ("g", False, False),
+    "kg m-2 s-1": ("kg", True, False), "kg/m2/s": ("kg", True, False),
+    "kgC/m2/s": ("kg", True, False), "kgC/m^2/s": ("kg", True, False),
+    "g m-2 s-1": ("g", True, False), "gC/m2/s": ("g", True, False), "gC/m^2/s": ("g", True, False),
+    "kgCO2/m2/s": ("kg", True, True),
+}
+
+
+def lnd_factor(file_units):
+    """The factor from a sum, over the land area in m2, of a variable in CLM's file_units to
+    PgC, or PgC/yr for a flux."""
+    mass, per_second, co2 = LND_UNITS[file_units]
+    return LND_MASS[mass][0] * (SECONDS_PER_YEAR if per_second else 1) * (C_PER_CO2 if co2 else 1)
+
+
+def lnd_units(file_units):
+    """What a variable in CLM's file_units is given in: PgC, or PgC/yr for a flux."""
+    return "PgC/yr" if LND_UNITS[file_units][1] else "PgC"
+
+
+def lnd_formula(name, file_units):
+    """The formula a land variable's annual total is computed by, as the page shows it, e.g.
+    "Σ over land cells of FATES_VEGC (kg m-2) × area (km²) × 10⁶ m²/km² × landfrac
+    × 10⁻¹² Pg/kg, in PgC"."""
+    mass, per_second, co2 = LND_UNITS[file_units]
+    parts = [f"Σ over land cells of {name} ({file_units})", "area (km²)", "10⁶ m²/km²", "landfrac"]
+    if per_second:
+        parts.append(f"{SECONDS_PER_YEAR:,} s/yr")
+    parts.append(LND_MASS[mass][1])
+    if co2:
+        parts.append("12.011/44.0095 kgC/kgCO2")
+    return " × ".join(parts) + f", in {lnd_units(file_units)}"
+
+
+def lnd_file_year(match):
+    """The year a CLM h0a file averages, from its name's date, the end of the time it averages:
+    0306-02-01-00000 gives 306, and 0307-01-01-00000 gives 306 too."""
+    year, month, day, seconds = (int(g) for g in match.groups())
+    return year - 1 if (month, day, seconds) == (1, 1, 0) else year
+
+
+def lnd_file_totals(path, names, file_units):
+    """(days, {name: total × days}, {name: why it's left out}) for one CLM h0a file: the days
+    the file averages, from time_bounds, and each variable's sum over the land area of the grid
+    cells, area × landfrac, in PgC or PgC/yr, times the days each of its times averages. A
+    variable must be on (time, lndgrid), in its units in file_units, {name: units}, so that
+    its formula on the page is the one used."""
+    totals, missing = {}, {}
+    with netCDF4.Dataset(path) as nc:
+        bounds = numpy.asarray(nc.variables["time_bounds"][:], dtype=float).reshape(-1, 2)
+        days = bounds[:, 1] - bounds[:, 0]
+        land_m2 = (numpy.ma.filled(numpy.ma.asarray(nc.variables["area"][:], dtype=float), 0.0) * 1e6
+                   * numpy.ma.filled(numpy.ma.asarray(nc.variables["landfrac"][:], dtype=float), 0.0))
+        for name in names:
+            var = nc.variables.get(name)
+            if var is None:
+                missing[name] = "it is not in its h0a files"
+                continue
+            if var.dimensions != ("time", "lndgrid"):
+                missing[name] = f"it is on ({', '.join(var.dimensions)}), not (time, lndgrid)"
+                continue
+            units = str(getattr(var, "units", "")).strip()
+            if units != file_units[name]:
+                missing[name] = f"its units are {units or 'none'}, not {file_units[name]} as global_means.yaml says"
+                continue
+            data = numpy.ma.filled(numpy.ma.masked_invalid(numpy.ma.asarray(var[:], dtype=float)), 0.0)
+            per_time = (data.reshape(days.size, -1) * land_m2).sum(axis=1) * lnd_factor(units)
+            totals[name] = float((per_time * days).sum())
+    return float(days.sum()), totals, missing
+
+
+def annual_lnd_means(directory, names, kept, warn, file_units):
+    """{name: [[year, value], ...]}: each land variable's annual value for each year whose CLM
+    h0a files average all of its days, each file weighted by the days it averages. A year in
+    kept, {name: {year: value}} from the last run, is not read again. A year with a file that
+    can't be read is left out, and so is a variable the files don't have; warn(message) is
+    called for each.
+
+    directory: the case's lnd/hist directory.
+    file_units: {name: the units CLM writes it in}, its file_units in global_means.yaml."""
+    years = {}
+    for name in os.listdir(directory):
+        if m := LND_FILE.search(name):
+            years.setdefault(lnd_file_year(m), []).append(name)
+    means = {n: dict(kept.get(n, {})) for n in names}
+    absent = {}
+    for year, files in sorted(years.items()):
+        needed = [n for n in names if year not in means[n] and n not in absent]
+        if not needed:
+            continue
+        days, sums = 0.0, {n: 0.0 for n in needed}
+        try:
+            for name in files:
+                file_days, totals, missing = lnd_file_totals(os.path.join(directory, name), needed, file_units)
+                days += file_days
+                for n in needed:
+                    sums[n] = sums[n] + totals[n] if n in totals and sums[n] is not None else None
+                absent.update(missing)
+        except (OSError, RuntimeError, KeyError, ValueError, IndexError) as e:
+            warn(f"year {year}'s CLM h0a files could not be read: {e}")
+            continue
+        # A year still being run, or one whose files overlap, is read once it has all its days.
+        if abs(days - YEAR_DAYS) > 1e-6:
+            continue
+        for n, total in sums.items():
+            if total is not None and numpy.isfinite(total):
+                means[n][year] = float(f"{total / days:.{LND_DIGITS}g}")
+    for n, why in sorted(absent.items()):
+        warn(f"{n} is left out: {why}")
+    return {n: [[y, means[n][y]] for y in sorted(means[n])] for n in names if means[n]}
+
+
 # Each realm, by its list's name in global_means.yaml.
 #   hist:    its history directory in a case's directory
 #   read:    read(directory, names, kept, warn) gives {name: [[year, value], ...]}
@@ -407,6 +545,8 @@ Realm = collections.namedtuple("Realm", "hist read files name example digits")
 REALMS = {
     "atm": Realm("atm/hist", annual_atm_means, "its monthly CAM history files", FORMULA,
                  '"- name: TREFHT" or "- name: FSNT-FLNT"', ATM_DIGITS),
+    "lnd": Realm("lnd/hist", annual_lnd_means, "its CLM h0a history files", re.compile(r"\w+"),
+                 '"- name: TOTSOMC"', LND_DIGITS),
     "ocn": Realm("ocn/hist", annual_ocn_means, "its yearly BLOM history files", re.compile(r"\w+"),
                  '"- name: tempga"', OCN_DIGITS),
     "glc": Realm("glc/hist", annual_glc_means, "its yearly CISM history files", re.compile(r"\w+"),
@@ -441,8 +581,10 @@ def drop_imprecise(by_name, variables, saved_digits):
 
 def read_variables(path=VARIABLES_FILE):
     """[{name, label, units, realm}]: the variables listed in global_means.yaml, in the order of
-    REALMS, each with the realm whose list it is in. Raises ValueError if the file can't be
-    read, a variable has no name, or two have the same name."""
+    REALMS, each with the realm whose list it is in. A land variable also has fileUnits, the
+    units CLM writes it in, and formula, how its total is computed, as the page shows it.
+    Raises ValueError if the file can't be read, a variable has no name, two have the same
+    name, or a land variable's file_units are not in LND_UNITS or don't give its units."""
     try:
         with open(path, encoding="utf-8") as f:
             listed = yaml.safe_load(f) or {}
@@ -455,8 +597,18 @@ def read_variables(path=VARIABLES_FILE):
             if not isinstance(v, dict) or not REALMS[realm].name.fullmatch(str(v.get("name", ""))):
                 raise ValueError(f"{path}: each variable in its {realm} list needs a name, as in "
                                  f"{REALMS[realm].example}: {v!r}")
-            variables.append({"name": str(v["name"]), "label": str(v.get("label") or v["name"]),
-                              "units": str(v.get("units") or ""), "realm": realm})
+            variable = {"name": str(v["name"]), "label": str(v.get("label") or v["name"]),
+                        "units": str(v.get("units") or ""), "realm": realm}
+            if realm == "lnd":
+                file_units = str(v.get("file_units") or "")
+                if file_units not in LND_UNITS:
+                    raise ValueError(f"{path}: {v['name']} in its lnd list needs file_units, the units CLM "
+                                     f"writes it in, one of {', '.join(LND_UNITS)}: {file_units or 'none'}")
+                if variable["units"] != lnd_units(file_units):
+                    raise ValueError(f"{path}: {v['name']} in its lnd list is given in {lnd_units(file_units)}, "
+                                     f"by its file_units, not {variable['units'] or 'no units'}")
+                variable.update(fileUnits=file_units, formula=lnd_formula(variable["name"], file_units))
+            variables.append(variable)
     names = [v["name"] for v in variables]
     if len(set(names)) != len(names):
         raise ValueError(f"{path}: a name is listed twice: "
@@ -471,7 +623,7 @@ def case_means(case_dir, variables, kept, warn):
     atmosphere-only case, or whose files can't be listed, keeps the years in kept;
     warn(message) is called for files that can't be read.
 
-    case_dir: the case's directory, holding atm/hist, ocn/hist and glc/hist.
+    case_dir: the case's directory, holding atm/hist, lnd/hist, ocn/hist and glc/hist.
     variables: [{name, realm}], from read_variables(); a variable with no realm is an
     atmosphere one."""
     names = [v["name"] for v in variables]
@@ -482,7 +634,11 @@ def case_means(case_dir, variables, kept, warn):
         if not realm_names or not os.path.isdir(hist):
             continue
         try:
-            read_now = realm.read(hist, realm_names, kept, warn)
+            if realm_name == "lnd":
+                file_units = {v["name"]: v.get("fileUnits") for v in variables if v.get("realm") == "lnd"}
+                read_now = realm.read(hist, realm_names, kept, warn, file_units)
+            else:
+                read_now = realm.read(hist, realm_names, kept, warn)
         except OSError as e:
             warn(f"{realm.files} could not be read, so it is left out: {e}")
             continue

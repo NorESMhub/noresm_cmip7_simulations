@@ -666,6 +666,11 @@
      the section's colour. */
   .temp-section{ margin: 0 0 22px; }
   p.means-hint{ margin: 4px 0 24px; font-size: 14px; line-height: 1.6; }
+  /* A land variable's formula, between the variable's description and its charts. */
+  p.means-hint:has(+ p.means-formula){ margin-bottom: 8px; }
+  p.means-formula{ margin: 0 0 24px; font-size: 14px; line-height: 1.6; }
+  /* A global integrals view's description, under the list its variable is picked from. */
+  p.means-hint .means-about{ display: block; margin-top: 8px; }
   .means-pick{ margin-right: 8px; padding: 3px 6px; font: inherit; font-size: 15px; font-weight: 600; }
   .temp-section h3{ margin: 0 0 6px; padding: 6px 10px; font-size: 13px; font-weight: 700; border-left: 4px solid color-mix(in srgb, var(--sec) 45%, transparent); background: color-mix(in srgb, var(--sec) 10%, transparent); }
   .temp-chart{ position: relative; }
@@ -2253,7 +2258,7 @@
     simTables.innerHTML = "";
     simTables.appendChild(viewSwitch());
     if (simView === "case"){ renderCaseView(); return; }
-    if (["atm", "ocn", "glc"].includes(simView)){ renderGlobalMeansView(simView); return; }
+    if (["atm", "lnd", "ocn", "glc"].includes(simView)){ renderGlobalMeansView(simView); return; }
     // Each group's runs, each run as the member rows that are shown.
     const groups = simDisplayGroups()
       .map(g => ({ ...g, runs: g.rows.map(r => memberViews(r).filter(simShown)).filter(vs => vs.length) }))
@@ -2338,7 +2343,7 @@
     const bar = document.createElement("div");
     bar.className = "view-switch";
     bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "How the tracker is shown");
-    [["experiment", "By MIP"], ["case", "By case"], ["atm", "Atm global integrals"], ["ocn", "Ocn global integrals"], ["glc", "Glc global integrals"]].forEach(([key, label]) => {
+    [["experiment", "By MIP"], ["case", "By case"], ["atm", "Atm global integrals"], ["lnd", "Lnd global integrals"], ["ocn", "Ocn global integrals"], ["glc", "Glc global integrals"]].forEach(([key, label]) => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = label;
       b.setAttribute("aria-pressed", String(simView === key));
@@ -2571,12 +2576,13 @@
 
   // The global annual value of one variable from global_means.yaml for each member: a chart for
   // each section of the view by case, with a line for each member, made of its cases' years.
-  // realm is "atm", "ocn" or "glc", the list in global_means.yaml the variables come from; one
+  // realm is "atm", "lnd", "ocn" or "glc", the list in global_means.yaml the variables come from; one
   // written before there were ocean variables has no realm and is an atmosphere one. Only the
   // cases ticked in the view by case are shown, or every case when none is ticked.
-  const globalMeanName = { atm: null, ocn: null, glc: null };
+  const globalMeanName = { atm: null, lnd: null, ocn: null, glc: null };
   const REALM_SOURCE = {
     atm: name => `The global annual mean of ${name}, with each column weighted by its area, from each case's monthly CAM history files. `,
+    lnd: name => `The global annual total of ${name} over land, from each case's CLM h0a history files: each file's total, by the formula below, averaged over the year with each file weighted by the days it averages. `,
     ocn: name => `The annual value of ${name} from each case's yearly BLOM history files. `,
     glc: name => `The annual value of ${name} for Greenland from each case's ${name.endsWith("_tavg") ? "CISM h0a files of annual averages" : "CISM h0i files, each giving the year before its date"}. Rate maps are integrated over the ice sheet's grid. `,
   };
@@ -2594,16 +2600,27 @@
     pick.className = "means-pick"; pick.setAttribute("aria-label", "Variable");
     variables.forEach(x => pick.add(new Option(`${x.label} (${x.name})`, x.name, false, x.name === v.name)));
     pick.onchange = () => { globalMeanName[realm] = pick.value; renderSimTable(); };
-    hint.append(pick, " " + REALM_SOURCE[realm](v.name)
+    // The variable's description goes on its own line, under the list it is picked from.
+    const about = document.createElement("span");
+    about.className = "means-about";
+    about.textContent = REALM_SOURCE[realm](v.name)
       + (selectedCases.size
         ? `Showing the ${selectedCases.size} case${selectedCases.size === 1 ? "" : "s"} ticked in the view by case.`
-        : "Showing every case. Tick cases in the view by case to show only those."));
+        : "Showing every case. Tick cases in the view by case to show only those.");
+    hint.append(pick, about);
     if (selectedCases.size){
       const clear = document.createElement("button");
       clear.type = "button"; clear.className = "btn btn-ghost sim-toggle";
       clear.textContent = "Clear the selection";
       clear.onclick = () => { selectedCases.clear(); onlySelected = false; renderSimTable(); };
-      hint.appendChild(clear);
+      about.append(" ", clear);
+    }
+    // How the variable's total is computed, for a land variable, above its charts.
+    if (v.formula){
+      const formula = document.createElement("p");
+      formula.className = "sim-index-hint means-formula";
+      formula.append("Formula: ", Object.assign(document.createElement("code"), { textContent: v.formula }));
+      simTables.appendChild(formula);
     }
     // Each member's line: the years each of its cases covers, from the case's global means.
     const RES_RANK = { LM: 0, MM: 1 };

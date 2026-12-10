@@ -1,11 +1,12 @@
-# The variables the tracker's Atm, Ocn and Glc global integrals views plot.
+# The variables the tracker's Atm, Lnd, Ocn and Glc global integrals views plot.
 # nird_progress.py reads each one's global annual value for every year of every case. A variable
 # added here is read for every year of every case on the script's next run, and one removed here
-# is dropped from the page. Each name may be listed only once, in either list.
+# is dropped from the page. Each name may be listed only once, in one list.
 #
 #   name:  what to read, as each list says
 #   label: what the page calls it
 #   units: its units, as the page shows them
+#   file_units: for lnd only, the units CLM writes it in
 #
 # atm: from the monthly CAM history files, <case>.cam.h0a.YYYY-MM.nc, each column weighted by its
 # area, area(ncol), and each month by its days. A name is a variable on (time, ncol), or a sum or
@@ -47,6 +48,32 @@ atm:
   - name: ICEFRAC
     label: Sea-ice fraction
     units: fraction
+
+# lnd: from CLM's h0a history files, <case>.clm2.h0a.YYYY-MM-DD-SSSSS.nc, each named by the end of
+# the time it averages. A name is a variable on (time, lndgrid), per m2 of land, summed over each
+# grid cell's area times its land fraction, landfrac. Each also has file_units, the units CLM
+# writes it in, which give the conversion: a stock in kg m-2 or gC/m^2 is given in PgC, and a flux
+# in kg m-2 s-1 or gC/m^2/s in PgC/yr. A flux in kgCO2/m2/s, such as FCO2, is given in PgC/yr too,
+# by the molar masses of carbon and CO2. A file whose units differ from file_units is not read,
+# and the page shows each variable's formula. A year's value weights each file by the days it
+# averages, and is read once the files average all 365 days.
+lnd:
+  - name: FATES_VEGC
+    label: Vegetation carbon
+    units: PgC
+    file_units: kg m-2
+  - name: TOTSOMC
+    label: Soil organic matter carbon
+    units: PgC
+    file_units: gC/m^2
+  - name: FATES_GPP
+    label: Gross primary production
+    units: PgC/yr
+    file_units: kg m-2 s-1
+  - name: FCO2
+    label: CO2 flux to the atmosphere
+    units: PgC/yr
+    file_units: kgCO2/m2/s
 
 # ocn: from the yearly BLOM history files, <case>.blom.hy.YYYY.nc. A name is a variable on (time),
 # such as BLOM's own global averages tempga and sstga, or one of these two, computed from BLOM's
