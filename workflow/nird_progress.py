@@ -863,8 +863,10 @@ def sync_report(source, dest, gid):
         for name in files:
             src = os.path.join(root, name)
             dst = os.path.join(target, name)
+            # The source's stat also gives its times to the copy, below.
             s = os.stat(src)
-            if not os.path.isfile(dst) or os.path.getsize(dst) != s.st_size or int(os.path.getmtime(dst)) != int(s.st_mtime):
+            d = os.stat(dst) if os.path.isfile(dst) else None
+            if d is None or (d.st_size, int(d.st_mtime)) != (s.st_size, int(s.st_mtime)):
                 tmp = shared_temp(dst, gid)
                 try:
                     shutil.copyfile(src, tmp)
