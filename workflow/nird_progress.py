@@ -87,12 +87,13 @@ SHEET_TAB = SETTINGS["sheet_tab"]
 class Failed(Exception):
     """Something the tracker needs could not be read or written, so progress.json is not
     updated. copied is whether the validation report copies had already been updated by then,
-    and page whether the page had."""
+    page whether the page had, and means whether global_means.json had."""
 
-    def __init__(self, message, copied=False, page=False):
+    def __init__(self, message, copied=False, page=False, means=False):
         super().__init__(message)
         self.copied = copied
         self.page = page
+        self.means = means
 
 
 # Where things are on NIRD, from nird_progress.yaml, which describes each.
@@ -784,8 +785,8 @@ def cmor_sets(directory, case):
         if os.path.isfile(path):
             try:
                 with open(path, encoding="utf-8") as f:
-                    found = json.load(f)
-                listed = {k for k in found if isinstance(k, str)} if isinstance(found, list) else set()
+                    completed = json.load(f)
+                listed = {k for k in completed if isinstance(k, str)} if isinstance(completed, list) else set()
             except (OSError, ValueError):
                 print(f"warning: {path} could not be read; its steps count as not finished")
         steps = sorted(k for k in listed if k.startswith("cmor-"))
@@ -1609,19 +1610,30 @@ def main():
     except OSError as e:
         if os.path.exists(tmp):
             os.remove(tmp)
-        raise Failed(f"{args.out} could not be written: {e}", copied=bool(reports), page=True) from e
+        raise Failed(f"{args.out} could not be written: {e}", copied=bool(reports), page=True,
+                     means=read_means) from e
     for w in warnings:
         print("warning:", w)
     print(f"{args.out}: {len(cases)} cases")
+
+
+def failure_message(e):
+    """The message a run that raised e, a Failed, stops with: why, and what it may already have
+    written, such as "The page, global_means.json and the validation report copies in
+    validation/ may have been updated"."""
+    done = (["the page"] if e.page else []) + ([MEANS_FILE] if e.means else []) \
+        + ([f"the validation report copies in {VALIDATION_COPIES}/"] if e.copied else [])
+    if not done:
+        return f"{e}\nprogress.json is as it was. Nothing was updated."
+    listed = ", ".join(done[:-1]) + " and " + done[-1] if len(done) > 1 else done[0]
+    return f"{e}\nprogress.json is as it was. {listed[0].upper() + listed[1:]} may have been updated."
 
 
 if __name__ == "__main__":
     try:
         main()
     except Failed as e:
-        done = (["the page"] if e.page else []) + ([f"the validation report copies in {VALIDATION_COPIES}/"] if e.copied else [])
-        sys.exit(f"{e}\nprogress.json is as it was."
-                 + (f" {' and '.join(done).capitalize()} may have been updated." if done else " Nothing was updated."))
+        sys.exit(failure_message(e))
     except (OSError, ValueError, http.client.HTTPException) as e:
         sys.exit(f"GitHub, the spreadsheet or NIRD could not be read: {e}\nprogress.json is as it was. "
                  f"The page and {MEANS_FILE} may have been updated.")

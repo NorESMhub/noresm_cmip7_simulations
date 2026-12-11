@@ -199,7 +199,9 @@ happens:
 It writes each file to a temporary file and then moves it into place, so that
 the web page never reads a half-written file. The validation reports are
 copied just before `progress.json` is written, so if it can't be written, the
-page and the copies may already be new; the script's message then says so. Each run's temporary files have names of their own, so a
+page, `global_means.json` and the copies may already be new; the script's
+message then says so. `global_means.json` is saved as each case is read, so
+that a run that stops keeps what it has read. Each run's temporary files have names of their own, so a
 file left by a run that was stopped can't get in the way. Everything the
 script writes in the page's directory, including the copies of the validation
 reports, gets that directory's group and is writable by the group, whatever
