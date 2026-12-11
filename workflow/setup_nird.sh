@@ -11,4 +11,3 @@ module load Miniforge3/24.1.2-0
 eval "$(conda shell.bash hook)"
 conda deactivate
 conda activate /projects/NS9560K/diagnostics/cmordev_env_312/
-export PYTHONPATH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/src${PYTHONPATH:+:$PYTHONPATH}"
