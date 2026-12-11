@@ -33,6 +33,24 @@ python3 -I workflow/nird_progress.py
 What the script needs, what it does, and its arguments are described in
 [Technical_Description.md](Technical_Description.md#nird_progresspy).
 
+## Running it on a schedule
+
+`nird_tracker.cron` holds two cron jobs: the update every day at 08:30, 14:30 and 20:30, and
+on Monday, Wednesday and Friday at 03:00 an update that also measures every case's storage again, with
+`--remeasure-storage`. Their output goes to `logs/` in the clone. To install
+them, on the NIRD login node they are to run on:
+
+```bash
+crontab -l
+crontab /projects/NS9560K/www/diagnostics/noresm/noresm_cmip7_simulations/workflow/nird_tracker.cron
+```
+
+The first command shows any cron jobs you already have. Installing the file
+replaces them all, so copy them into the file first. cron reads the file only
+when it is installed, so install it again after changing it. The jobs don't
+`git pull`, so a change pushed to GitHub reaches them once the clone is
+pulled.
+
 # Overview
 
 > **The experiment name links the sheet to the simulations.**

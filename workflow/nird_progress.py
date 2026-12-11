@@ -1565,8 +1565,19 @@ def main():
         # log written by a run in the background shows each case as it is done.
         print(f"#{num} {title} [{', '.join(labels) or 'no labels'}]: " + "; ".join([report] + notes), flush=True)
 
+    # The saved global means are written once more, with this run's cases and the variables
+    # global_means.yaml lists now. A case is saved above only when its means change, so without
+    # this a variable added that no case has yet, or one removed, would not reach the file, and
+    # neither would a case that is gone. Each case's means hold only the variables listed now.
+    if read_means:
+        saved_means = {f"{c['issue']} {c['case']}": c["globalMeans"] for c in cases if c.get("globalMeans")}
+        try:
+            save_global_means(means_file, variables, saved_means, gid)
+        except OSError as e:
+            print(f"warning: the global means could not be saved to {means_file}: {e}")
+
     # When the progress was written, in NIRD's local time with its time zone, e.g. CET.
-    now = datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
+    now =datetime.datetime.now().astimezone().strftime("%Y-%m-%d %H:%M %Z")
     # The significant figures of the global means, so the next run reads again those kept to
     # fewer than global_means.py keeps then. Means that were not read keep what they had.
     data = {"updated": now, "repo": REPO, "cases": cases, "skipped": skipped, "globalMeans": variables,
