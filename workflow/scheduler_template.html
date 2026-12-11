@@ -39,7 +39,7 @@
     /* An estimated cost, throughput or storage: its configuration's, not measured from the run's own cases. */
     --estimate:   #2f4a6d;
     --estimate-wash: #dde6f0;
-    /* The sections of the tracker's view by case, coloured as in the meeting slides. */
+    /* The sections of the tracker's Cases by experiment view, coloured as in the meeting slides. */
     --sec-picontrol: #d9a400;
     --sec-historical: #2a78d6;
     --sec-1pct: #4f9a6e;
@@ -441,7 +441,7 @@
   .progress-bar.is-done .progress-fill{ background: var(--series-6); }
   .progress-bar.is-waiting{ background: var(--series-4); }
   .progress-text{ font-size: 12px; color: var(--text-secondary); }
-  /* A case with no files on NIRD yet is yellow in the view by case, as a pill so the text stays readable. */
+  /* A case with no files on NIRD yet is yellow in the Cases by experiment view, as a pill so the text stays readable. */
   .no-files{ padding: 1px 8px; border-radius: 9px; font-weight: 600;
     background: color-mix(in srgb, var(--series-4) 28%, transparent); color: color-mix(in srgb, var(--series-4) 45%, var(--text-primary)); }
   /* In the fixed-width tables the progress text goes under the bar and wraps instead of being cut off. */
@@ -517,6 +517,8 @@
   /* A case's run script, a small chip after its issue, in the issue's colour. */
   a.script-chip{ display:inline-block; font-family: "JetBrains Mono", monospace; font-size: 10px; padding: 1px 5px; margin-right: 5px; border-radius: 8px; background: color-mix(in srgb, var(--series-7) 18%, transparent); color: var(--text-primary); text-decoration: none; }
   a.script-chip:hover{ text-decoration: underline; }
+  /* In the Cases by experiment view, the sh chip follows the issue number. */
+  a.script-chip.case-script{ margin-left: 8px; margin-right: 0; }
   /* A case whose cam.i files skip some years. */
   .gap-chip{ display:inline-block; font-family: "JetBrains Mono", monospace; font-size: 10px; padding: 1px 5px; margin-right: 5px; border-radius: 8px; background: var(--danger-wash); color: var(--danger); font-weight: 700; cursor: default; }
   /* A case whose run script is missing or sets no RUN_STARTDATE, and a member whose years
@@ -631,17 +633,17 @@
   #simTables tr.sim-group th:not(.sim-group-name){ text-align: center; }
   #simTables tr.sim-group-off th{ color: var(--text-muted); background: color-mix(in srgb, var(--text-muted) 10%, transparent); }
   #simTables tr.sim-group-off th.sim-group-name{ border-left-color: var(--text-muted); }
-  /* The switch between the tracker's views: by MIP, by case and global means. */
+  /* The switch between the tracker's views: by MIP, cases by experiment and global means. */
   .view-switch{ display: inline-flex; margin: 0 0 12px; border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden; }
   .view-switch button{ padding: 4px 14px; font: inherit; font-size: 12.5px; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; }
   .view-switch button + button{ border-left: 1px solid var(--border-strong); }
   .view-switch button[aria-pressed="true"]{ background: color-mix(in srgb, var(--series-1) 16%, transparent); color: var(--text-primary); font-weight: 600; }
   .case-filter{ margin-left: 10px; font-size: 12px; color: var(--text-secondary); }
   .case-filter input{ vertical-align: -2px; margin-right: 4px; }
-  /* The view by case: a row for each case, with an experiment's cases together. */
+  /* The Cases by experiment view: a row for each case, with an experiment's cases together. */
   /* No wider than the fixed columns and the longest case name, so the case name does not take
      up the rest of a wide screen. */
-  #simTables table.case-table{ min-width: 960px; max-width: 1172px; }
+  #simTables table.case-table{ min-width: 1056px; max-width: 1268px; }
   #simTables table.case-table td{ white-space: nowrap; }
   #simTables table.case-table tr.exp-first > td{ border-top: 2px solid var(--text-secondary); }
   /* A line above each member's first case, and none between its cases in the Experiment and
@@ -651,7 +653,7 @@
   #simTables table.case-table td.case-tick{ text-align: center; padding-left: 2px; padding-right: 2px; }
   #simTables table.case-table td.case-tick input{ margin: 0; cursor: pointer; }
   .sim-toggle:disabled{ opacity: 0.5; cursor: default; }
-  /* Room between the view by case's buttons, and before the tables. */
+  /* Room between the Cases by experiment view's buttons, and before the tables. */
   .case-controls .sim-toggle{ margin-left: 16px; }
   .case-controls .sim-toggle + .sim-toggle{ margin-left: 24px; }
   p.case-controls{ margin-bottom: 10px; }
@@ -2340,8 +2342,8 @@
     });
   }
 
-  // The tracker is shown by MIP, a row for each run and member, or by case, a row for
-  // each case issue. The view by case shows every member, and only the current runs, the
+  // The tracker is shown by MIP, a row for each run and member, or as cases by experiment, a row for
+  // each case issue. That view shows every member, and only the current runs, the
   // members that are not completed, when its checkbox is ticked.
   let simView = "experiment";
   let onlyCurrentCases = false;
@@ -2350,7 +2352,7 @@
     const bar = document.createElement("div");
     bar.className = "view-switch";
     bar.setAttribute("role", "group"); bar.setAttribute("aria-label", "How the tracker is shown");
-    [["experiment", "By MIP"], ["case", "By case"], ["atm", "Atm global integrals"], ["lnd", "Lnd global integrals"], ["ocn", "Ocn global integrals"], ["glc", "Glc global integrals"]].forEach(([key, label]) => {
+    [["experiment", "By MIP"], ["case", "Cases by experiment"], ["atm", "Atm global integrals"], ["lnd", "Lnd global integrals"], ["ocn", "Ocn global integrals"], ["glc", "Glc global integrals"]].forEach(([key, label]) => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = label;
       b.setAttribute("aria-pressed", String(simView === key));
@@ -2384,7 +2386,7 @@
     return td;
   }
 
-  // The view by case has a section for each kind of experiment, found by the experiment's
+  // The Cases by experiment view has a section for each kind of experiment, found by the experiment's
   // name, in this order; an experiment goes in the first section whose test it passes. A
   // section is shown only when it has cases to show. Each section's colour is the token
   // --sec-<color>.
@@ -2402,7 +2404,7 @@
   ];
   const caseSection = experiment => CASE_SECTIONS.find(s => s.test(String(experiment || "")));
 
-  // The view by case's Progress cell: the case's latest model date, and under it the share of
+  // The Cases by experiment view's Progress cell: the case's latest model date, and under it the share of
   // the member's planned years from its start to that date, such as "at 2077-01-01" and "55%".
   function caseProgress(c, m, length){
     const td = document.createElement("td");
@@ -2422,9 +2424,9 @@
   // The widths in pixels of the tick box, Experiment, Member, Ver., Case name, Setup, Output,
   // Owner, Issue, Years and Progress. The case name has none, so it takes the rest of the
   // table's width, and a name too long for it ends in "…".
-  const CASE_COL_WIDTHS = [30, 142, 66, 48, null, 52, 84, 108, 50, 86, 102];
+  const CASE_COL_WIDTHS = [30, 142, 66, 48, null, 52, 84, 108, 90, 86, 160];
 
-  // The cases ticked in the view by case, by issue number, and whether only those are shown.
+  // The cases ticked in the Cases by experiment view, by issue number, and whether only those are shown.
   // They are kept while the page is open, not when it is opened again.
   const selectedCases = new Set();
   let onlySelected = false;
@@ -2494,6 +2496,7 @@
     }
     const heads = ["Member", "Ver.", "Case name", "Setup", "Output", "Owner", "Issue", "Years", "Progress"];
     const titles = {
+      "Issue": "The case's GitHub issue, and sh, its run script on the CMIP7_Runscripts branch",
       "Ver.": "The NorESM3 beta, from the case name",
       "Setup": "Emis for an emission-driven experiment, esm-*, Atm for an atmosphere-only one, and Conc for a concentration-driven one",
       "Output": "The output the case writes besides the base output, from its run script's --user-mods-dir: hf for high-frequency output and aerosol for the AeroCom aerosol output",
@@ -2572,6 +2575,13 @@
           issueLink.href = `${issuesUrl()}/${bc.issue}`; issueLink.target = "_blank"; issueLink.rel = "noopener";
           issueLink.textContent = `#${String(bc.issue).padStart(3, "0")}`;
           tdIssue.appendChild(issueLink);
+          // The case's run script on the CMIP7_Runscripts branch, as in the view by MIP.
+          if (c.runScript){
+            const sh = document.createElement("a"); sh.className = "script-chip case-script";
+            sh.href = runScriptUrl(c.runScript); sh.target = "_blank"; sh.rel = "noopener";
+            sh.textContent = "sh"; sh.title = `Run script for #${c.issue}: scripts/${c.runScript}\n${caseStart(c)}`;
+            tdIssue.appendChild(sh);
+          }
           tr.appendChild(caseYears(m, bc, last, length));
           tr.appendChild(caseProgress(c, m, length));
           tbody.appendChild(tr);
@@ -2582,10 +2592,10 @@
   }
 
   // The global annual value of one variable from global_means.yaml for each member: a chart for
-  // each section of the view by case, with a line for each member, made of its cases' years.
+  // each section of the Cases by experiment view, with a line for each member, made of its cases' years.
   // realm is "atm", "lnd", "ocn" or "glc", the list in global_means.yaml the variables come from; one
   // written before there were ocean variables has no realm and is an atmosphere one. Only the
-  // cases ticked in the view by case are shown, or every case when none is ticked.
+  // cases ticked in the Cases by experiment view are shown, or every case when none is ticked.
   const globalMeanName = { atm: null, lnd: null, ocn: null, glc: null };
   // The months an atm name such as ICEFRAC@Mar can end in, by name.
   const MONTH_LONG = { Jan: "January", Feb: "February", Mar: "March", Apr: "April", May: "May", Jun: "June",
@@ -2620,8 +2630,8 @@
     about.className = "means-about";
     about.textContent = REALM_SOURCE[realm](v.name)
       + (selectedCases.size
-        ? `Showing the ${selectedCases.size} case${selectedCases.size === 1 ? "" : "s"} ticked in the view by case.`
-        : "Showing every case. Tick cases in the view by case to show only those.");
+        ? `Showing the ${selectedCases.size} case${selectedCases.size === 1 ? "" : "s"} ticked in the Cases by experiment view.`
+        : "Showing every case. Tick cases in the Cases by experiment view to show only those.");
     hint.append(pick, about);
     if (selectedCases.size){
       const clear = document.createElement("button");

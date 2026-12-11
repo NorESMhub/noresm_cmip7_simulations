@@ -269,7 +269,7 @@ fits `n1850GHGGaxg.LM.nor30b27.002.20261016`, but not
 script, nor cmip7-prep's older output, `n1850GHGGaxg.LM.nor30b27.002.20261016.cmor`. If
 several directories fit, the latest is used and the script says so. Until the
 case has a directory on NIRD, the unknown part is `*` in `progress.json` and
-in the script's output, and the view by case leaves it out of the name.
+in the script's output, and the Cases by experiment view leaves it out of the name.
 
 A directory also fits when it spells the resolution or the version
 differently, as long as the tracker reads them the same: #36's run script
@@ -680,12 +680,12 @@ above the tables shows every run in the plan.
 - A case that continues an earlier case of the same member is shown underneath
   that case in the Issues column.
 - A switch above the tables shows the tracker by MIP, a table for each MIP and
-  resolution with a row for each run and member, by case, a row for each case
+  resolution with a row for each run and member, as cases by experiment, a row for each case
   issue, or as charts of the
   atmosphere's, the land's, the ocean's or Greenland's annual values: Atm
   global integrals, Lnd global integrals, Ocn global integrals and Glc global
   integrals.
-- The view by case has a section for each kind of experiment, found by the
+- The Cases by experiment view has a section for each kind of experiment, found by the
   experiment's name. A section is shown only when it has cases to show.
   - piControl, for names with `piControl`
   - historical, for names that start with `historical` or `esm-hist`
@@ -700,7 +700,7 @@ above the tables shows every run in the plan.
 
   Within a section, LM comes before MM, and the experiments are otherwise in
   the sheet's order.
-- The view by case puts an experiment's cases together, member by member, in the
+- The Cases by experiment view puts an experiment's cases together, member by member, in the
   order they continue each other. The experiment and the member are named on
   their first row only, and a line separates one member's cases from the next.
   Each row gives the member, the NorESM3 beta from the case name, the case
@@ -736,7 +736,7 @@ above the tables shows every run in the plan.
   annual value of one of the variables in the `atm`, `lnd`, `ocn` or `glc`
   list of `global_means.yaml`, chosen from a list, by model year. Each view
   remembers its own choice while the page is open.
-  - Each has a chart for each section of the view by case, with a line for each
+  - Each has a chart for each section of the Cases by experiment view, with a line for each
     member in its own colour.
   - A member's line joins the years each of its cases covers, as in the view by
     case, and breaks where a year is missing.
@@ -744,7 +744,7 @@ above the tables shows every run in the plan.
     a small range such as 34.7104 to 34.7108 g/kg still reads clearly.
   - Hovering over a chart gives each member's value at that year, with one
     decimal more than the axis, and the case it comes from.
-  - It shows every case, or only the cases ticked in the view by case when any
+  - It shows every case, or only the cases ticked in the Cases by experiment view when any
     are ticked.
 - A cmip7prep chip shows the years cmip7-prep has fully CMORized for the case,
   e.g. `#002 1–50`. If no years are finished yet, it shows the years cmip7-prep
