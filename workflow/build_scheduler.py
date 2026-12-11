@@ -239,12 +239,22 @@ def build(experiments, costs):
     return configs, sims, warnings
 
 
+# The characters escaped in JSON written into the page's <script>. With no <, > or &, no text
+# from the spreadsheet can end the script early, as </script> would, or change how the browser
+# reads the rest of it, as <!-- would. U+2028 and U+2029 end a line in older JavaScript.
+SCRIPT_ESCAPES = {"<": "\\u003c", ">": "\\u003e", "&": "\\u0026", " ": "\\u2028", " ": "\\u2029"}
+
+
 def script_json(x):
-    """x as JSON that is safe inside the page's <script>: "</" is written "<\\/", so no
-    text from the spreadsheet can end the script early.
+    """x as JSON that is safe inside the page's <script>: each character in SCRIPT_ESCAPES is
+    written as its \\u escape, which JSON and JavaScript read as the character itself. They
+    can only be in strings, so the escapes are always inside one.
 
     x: anything json.dumps can write, such as one run."""
-    return json.dumps(x, ensure_ascii=False).replace("</", "<\\/")
+    text = json.dumps(x, ensure_ascii=False)
+    for char, escape in SCRIPT_ESCAPES.items():
+        text = text.replace(char, escape)
+    return text
 
 
 def literal(items):
