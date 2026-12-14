@@ -30,7 +30,7 @@ run_type="branch"
 start_time="2092-01-01"
 #
 # restart settings
-refcase="048.NScen7hEsmGhgGaxg.LM.beta32.r2i1p1f1.20261208.sh"
+refcase="NScen7hEsmGhgGaxg.LM.beta32.r2i1p1f1.048.20261208"
 ref_time="2092-01-01"
 #
 #--- machine-specific settings (default should be OK) ---
@@ -193,7 +193,7 @@ cd "${casepath}"
 # You do not need this line for hybrid run
 ./xmlchange DRV_RESTART_POINTER="rpointer.cpl.${ref_time}-00000"
 ./xmlchange GET_REFCASE=TRUE # this one is because we are copying files later into RUNDIR
-./xmlchange RUN_REFDIR="${casesdir}/${refcase}/rest/${ref_time}-00000"
+./xmlchange RUN_REFDIR="/cluster/work/projects/nn9560k/archive/${USER}/${refcase}/rest/${ref_time}-00000"
 ./xmlchange STOP_OPTION=nyears
 ./xmlchange STOP_N=9
 ./xmlchange REST_N=2
