@@ -1,0 +1,198 @@
+# The variables the tracker's Atm, Lnd, Ocn and Glc global integrals views plot.
+# nird_progress.py reads each one's global annual value for every year of every case. A variable
+# added here is read for every year of every case on the script's next run, and one removed here
+# is dropped from the page. Each name may be listed only once, in one list.
+#
+#   name:  what to read, as each list says
+#   label: what the page calls it
+#   units: its units, as the page shows them
+#   file_units: for lnd only, the units CLM writes it in
+#
+# atm: from the monthly CAM history files, <case>.cam.h0a.YYYY-MM.nc, each column weighted by its
+# area, area(ncol), and each month by its days. A name is a variable on (time, ncol), or a sum or
+# difference of such variables, such as FSNT-FLNT. A name ending in @ and a month, such as
+# ICEFRAC@Mar, is that month's global mean each year instead of the annual mean.
+atm:
+  - name: TREFHT
+    label: Reference height temperature
+    units: K
+  - name: PRECT
+    label: Total precipitation rate
+    units: m/s
+  - name: QREFHT
+    label: Reference height humidity
+    units: kg/kg
+  - name: LHFLX
+    label: Surface latent heat flux
+    units: W/m2
+  - name: FSNT-FLNT
+    label: Net top-of-model radiation
+    units: W/m2
+  - name: SWCF
+    label: Shortwave cloud forcing
+    units: W/m2
+  - name: LWCF
+    label: Longwave cloud forcing
+    units: W/m2
+  - name: CLDTOT
+    label: Total cloud fraction
+    units: fraction
+  - name: U10
+    label: 10 m wind speed
+    units: m/s
+  - name: emis_DUST
+    label: Dust emission
+    units: kg/m2/s
+  - name: emis_SALT
+    label: Sea salt emission
+    units: kg/m2/s
+  - name: ICEFRAC@Mar
+    label: Sea-ice fraction in March
+    units: fraction
+  - name: ICEFRAC@Sep
+    label: Sea-ice fraction in September
+    units: fraction
+
+# lnd: from CLM's h0a history files, <case>.clm2.h0a.YYYY-MM-DD-SSSSS.nc, each named by the end of
+# the time it averages. A name is a variable on (time, lndgrid), per m2 of land, summed over each
+# grid cell's area times its land fraction, landfrac. Each also has file_units, the units CLM
+# writes it in, which give the conversion: a stock in kg m-2 or gC/m^2 is given in PgC, and a flux
+# in kg m-2 s-1 or gC/m^2/s in PgC/yr. A flux in kgCO2/m2/s, such as FCO2, is given in PgC/yr too,
+# by the molar masses of carbon and CO2. A file whose units differ from file_units is not read,
+# and the page shows each variable's formula. A year's value weights each file by the days it
+# averages, and is read once the files average all 365 days.
+lnd:
+  - name: FATES_VEGC
+    label: Vegetation carbon
+    units: PgC
+    file_units: kg m-2
+  - name: TOTSOMC
+    label: Soil organic matter carbon
+    units: PgC
+    file_units: gC/m^2
+  - name: FATES_GPP
+    label: Gross primary production
+    units: PgC/yr
+    file_units: kg m-2 s-1
+  - name: FCO2
+    label: CO2 flux to the atmosphere
+    units: PgC/yr
+    file_units: kgCO2/m2/s
+
+# ocn: from the yearly BLOM history files, <case>.blom.hy.YYYY.nc. A name is a variable on (time),
+# such as BLOM's own global averages tempga and sstga, or one of these two, computed from BLOM's
+# diagnostics:
+#   amoc_26n_sv  the AMOC at 26.5N: the maximum over depth of mmflxd in atlantic_arctic_ocean
+#   drake_sv     the volume transport voltr through drake_passage; the hy files have no voltr
+#                at present, so it is not listed
+ocn:
+  - name: tempga
+    label: Global mean ocean temperature
+    units: degC
+  - name: salnga
+    label: Global mean ocean salinity
+    units: g/kg
+  - name: sstga
+    label: Global mean sea surface temperature
+    units: degC
+  - name: sssga
+    label: Global mean sea surface salinity
+    units: g/kg
+  - name: amoc_26n_sv
+    label: AMOC at 26.5N
+    units: Sv
+
+# glc: from Greenland's yearly CISM history files. A name ending in _tavg is read from the annual
+# averages, <case>.cism.gris.h0a.YYYY.nc; any other from the instantaneous files,
+# <case>.cism.gris.h0i.YYYY-01-01.nc, each giving the year before its date. A name a case's files
+# don't have is skipped: only cases whose CISM writes h0a files have the _tavg ones. A name is
+# read by its dimensions and units:
+#   thkmask                  the ice-covered area: the cells with ice, times the cell area
+#   on (time), in kg/s       the total, in Gt/yr
+#   on (time), in kg or m2   the total, in Gt or km2
+#   on (time, y1, x1), m/yr  the integral over the grid, times the density of ice, in Gt/yr
+#   on (..., y1, x1)         the mean over the points with values
+# The h0i files have the fluxes without _tavg, as their values at the end of the year rather
+# than the year's average; they come first, since no case writes h0a files yet.
+glc:
+  - name: iareag
+    label: Grounded ice area
+    units: km2
+  - name: iareaf
+    label: Floating ice area
+    units: km2
+  - name: imass
+    label: Ice mass
+    units: Gt
+  - name: imass_above_flotation
+    label: Ice mass above flotation
+    units: Gt
+  - name: total_smb_flux
+    label: Total surface mass balance flux, end of year
+    units: Gt/yr
+  - name: total_bmb_flux
+    label: Total basal mass balance flux, end of year
+    units: Gt/yr
+  - name: total_calving_flux
+    label: Total calving flux, end of year
+    units: Gt/yr
+  - name: total_frontal_melt_flux
+    label: Total frontal melt flux, end of year
+    units: Gt/yr
+  - name: total_forceretreat_flux
+    label: Total forced retreat flux, end of year
+    units: Gt/yr
+  - name: total_rmicecap_flux
+    label: Total ice cap removal flux, end of year
+    units: Gt/yr
+  - name: total_gl_flux
+    label: Total grounding line flux, end of year
+    units: Gt/yr
+  - name: thkmask
+    label: Ice-covered area
+    units: km2
+  - name: thermal_forcing
+    label: Ocean thermal forcing
+    units: K
+  - name: acab_applied_tavg
+    label: Applied surface mass balance
+    units: Gt/yr
+  - name: bmlt_applied_tavg
+    label: Applied basal melt
+    units: Gt/yr
+  - name: calving_rate_tavg
+    label: Calving
+    units: Gt/yr
+  - name: melt_rate_tavg
+    label: Frontal melt
+    units: Gt/yr
+  - name: forceretreat_rate_tavg
+    label: Forced retreat
+    units: Gt/yr
+  - name: rmicecap_rate_tavg
+    label: Ice cap removal
+    units: Gt/yr
+  - name: total_smb_flux_tavg
+    label: Total surface mass balance flux
+    units: Gt/yr
+  - name: total_bmb_flux_tavg
+    label: Total basal mass balance flux
+    units: Gt/yr
+  - name: total_calving_flux_tavg
+    label: Total calving flux
+    units: Gt/yr
+  - name: total_frontal_melt_flux_tavg
+    label: Total frontal melt flux
+    units: Gt/yr
+  - name: total_forceretreat_flux_tavg
+    label: Total forced retreat flux
+    units: Gt/yr
+  - name: total_rmicecap_flux_tavg
+    label: Total ice cap removal flux
+    units: Gt/yr
+  - name: total_gl_flux_tavg
+    label: Total grounding line flux
+    units: Gt/yr
+  - name: total_smb_cpl_flux_tavg
+    label: Total coupled surface mass balance flux
+    units: Gt/yr

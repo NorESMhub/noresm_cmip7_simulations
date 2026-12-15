@@ -1,0 +1,48 @@
+# The settings nird_progress.py runs with: where things are on NIRD, where it reads the cases
+# from, and two thresholds. The script reads this file on every run, and stops if a setting is
+# missing or one it doesn't know is given. How files and names are read stays in the script.
+
+# GitHub repositories, as owner/name.
+#   repo:              the simulation issues, and the run scripts on runscripts_branch
+#   cmor_repo:         the CMORization issues, each naming the cases it CMORizes
+#   runscripts_branch: the branch of repo whose scripts/ holds the run scripts, each named
+#                      after its case's issue, such as 011.piControl.LM.beta28.r1i1p1f1.20261102.sh
+repo: NorESMhub/noresm_cmip7_simulations
+cmor_repo: NorESMhub/CMIP7_CMOR-Publish
+runscripts_branch: CMIP7_Runscripts
+
+# The NorESM3 CMIP7 experiments spreadsheet and its DECK_FASTTRACK tab, which the page's runs
+# come from. It is read on every run, so it must stay readable by anyone with the link.
+sheet: https://docs.google.com/spreadsheets/d/1PZQHmOHVENJeCqwSfk4wfp8okQXw60Bv
+sheet_tab: "13331701"
+
+# Where things are on NIRD. {case} is a case's name; {resolution}, {experiment} and {variant}
+# are its simulation's.
+#   progress:          the page's data; the page and the validation report copies go next to it
+#   case_dir:          a case's output, with atm/hist, lnd/hist, ocn/hist, glc/hist and rest/
+#   cmip7prep_dir:     cmip7-prep's CMORized output for each case
+#   cmor4cmip7_dir:    cmor4cmip7's CMORized output for each simulation, shared by its cases
+#   cmip7validate_dir: cmip7validate's reports on cmor4cmip7's output, vYYYYMMDD/index.html in
+#                      each version directory; they are on the web, so the page links to them
+progress: /nird/datalake/NS9560K/www/diagnostics/noresm/cmip7_planning/progress.json
+case_dir: /nird/datalake/NS9560K/noresm3/cases/{case}
+cmip7prep_dir: /nird/datapeak/NS9560K/noresm3/cmip7prep/{case}
+cmor4cmip7_dir: /nird/datapeak/NS9034K/.CMIP7/NorESM3-{resolution}/{experiment}/{variant}
+cmip7validate_dir: /nird/datalake/NS9560K/www/diagnostics/cmip7validate/NorESM3-{resolution}/{experiment}/{variant}
+
+# cmip7-prep's validation report, below its output directory, and where the tracker keeps a
+# copy of each case's, below the directory of progress, so the page can link to it.
+validation_report: cmor/validation_reports
+validation_copies: validation
+
+# The kinds of file, by extension, copied from a validation report to the web. Any other file,
+# and any link, is left out, and the run says which.
+report_types: [.html, .js, .css, .json, .png, .svg]
+
+# How many hours a running cmip7-prep step's log may go unchanged before the page says the run
+# may have stopped. A step can write nothing for most of an hour, e.g. while it makes one batch
+# of daily time series.
+stale_log_hours: 2
+
+# A kind of output measured over at least this many years is not measured again.
+storage_years: 5
