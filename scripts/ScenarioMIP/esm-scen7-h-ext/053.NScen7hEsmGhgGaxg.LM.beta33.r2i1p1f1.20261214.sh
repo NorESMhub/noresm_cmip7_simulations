@@ -27,11 +27,11 @@ usermods="cmip7_historyhfGhgESM"
 #
 # run settings
 run_type="branch"
-start_time="2092-01-01"
+start_time="2101-01-01"
 #
 # restart settings
 refcase="NScen7hEsmGhgGaxg.LM.beta32.r2i1p1f1.048.20261208"
-ref_time="2092-01-01"
+ref_time="2101-01-01"
 #
 #--- machine-specific settings (default should be OK) ---
 #
