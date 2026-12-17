@@ -195,10 +195,10 @@ cd "${casepath}"
 ./xmlchange GET_REFCASE=TRUE # this one is because we are copying files later into RUNDIR
 ./xmlchange RUN_REFDIR="/cluster/work/projects/nn9560k/archive/${USER}/${refcase}/rest/${ref_time}-00000"
 ./xmlchange STOP_OPTION=nyears
-./xmlchange STOP_N=9
+./xmlchange STOP_N=10
 ./xmlchange REST_N=2
 ./xmlchange REST_OPTION=nyears
-./xmlchange RESUBMIT=0 # if you want to run 20 days in 10 days chunks this should be 1.
+./xmlchange RESUBMIT=4 # if you want to run 20 days in 10 days chunks this should be 1.
 ./xmlchange --subgroup case.run JOB_WALLCLOCK_TIME=36:40:00
 # For a long run set this to 01:20:00
 ./xmlchange --subgroup case.st_archive JOB_WALLCLOCK_TIME=02:30:00
